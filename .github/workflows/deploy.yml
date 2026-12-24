@@ -25,11 +25,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Match this to the PHP version on the live server.
+      # composer.lock needs PHP 8.4+ (Symfony 8); the live server must match.
       - name: Setup PHP
         uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
           tools: composer:v2
           coverage: none
 
