@@ -18,6 +18,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: production
+    env:
+      # Build-time only: keep artisan away from any database on the runner.
+      CACHE_STORE: array
+      SESSION_DRIVER: array
 
     steps:
       - name: Checkout code
@@ -43,15 +47,15 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-dev --no-scripts --no-interaction --prefer-dist --optimize-autoloader --no-progress
 
-      # A throwaway environment so artisan can boot during the build
-      # (the Wayfinder Vite plugin runs `php artisan wayfinder:generate`).
+      # A throwaway .env so artisan can boot during the build (the Wayfinder
+      # Vite plugin runs `php artisan wayfinder:generate`). It only lives on
+      # the GitHub runner: it is never uploaded and no database is needed.
+      # The live server keeps its own .env (MySQL) untouched.
       - name: Prepare build environment
         run: |
           cp .env.example .env
           php artisan key:generate --ansi
-          touch database/database.sqlite
           php artisan package:discover --ansi
-          php artisan migrate --force --ansi
 
       - name: Install Node dependencies
         run: |
