@@ -1,0 +1,97 @@
+name: deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two deploys at once; a newer push waits for the running one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Match this to the PHP version on the live server.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      # Production dependencies only. Scripts are skipped because the
+      # post-update hook calls laravel/boost, a dev-only package.
+      - name: Install PHP dependencies
+        run: composer install --no-dev --no-scripts --no-interaction --prefer-dist --optimize-autoloader --no-progress
+
+      # A throwaway environment so artisan can boot during the build
+      # (the Wayfinder Vite plugin runs `php artisan wayfinder:generate`).
+      - name: Prepare build environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          touch database/database.sqlite
+          php artisan package:discover --ansi
+          php artisan migrate --force --ansi
+
+      - name: Install Node dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Build frontend assets
+        run: npm run build
+
+      - name: Upload to server via FTP
+        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          port: ${{ vars.FTP_PORT || 21 }}
+          # Only changed files are uploaded; the sync state is kept on the
+          # server in .ftp-deploy-sync-state.json (blocked by the root .htaccess).
+          # storage/ and bootstrap/cache/ hold only their .gitignore placeholders
+          # in a fresh checkout; uploading those creates the folders Laravel
+          # needs. Files that exist only on the server are never deleted.
+          exclude: |
+            .git/**
+            .gitattributes
+            .github/**
+            node_modules/**
+            tests/**
+            docs/**
+            .superpowers/**
+            .context-mem/**
+            refactor.js
+            .env
+            .env.*
+            public/hot
+            public/storage
+            database/database.sqlite
+            database/*.sqlite*
+            storage/logs/*.log
+            storage/framework/views/*.php
+            bootstrap/cache/config.php
+            bootstrap/cache/routes-*.php
+            bootstrap/cache/events.php
