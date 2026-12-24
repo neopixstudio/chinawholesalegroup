@@ -1,0 +1,33 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        // Custom dataLayer events defined in Admin → SEO → Custom events.
+        Schema::create('tracking_events', function (Blueprint $table) {
+            $table->id();
+            $table->string('label');
+            $table->string('event_name', 40);
+            $table->string('trigger', 20); // page_view, click, form_submit, scroll_depth, time_on_page
+            $table->string('url_match', 500)->nullable();
+            $table->string('selector', 500)->nullable();
+            $table->unsignedInteger('threshold')->nullable(); // scroll % or seconds
+            $table->json('params')->nullable();
+            $table->boolean('once_per_page')->default(true);
+            $table->boolean('send_to_meta')->default(false);
+            $table->string('meta_event', 40)->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('tracking_events');
+    }
+};

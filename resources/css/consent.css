@@ -1,0 +1,12 @@
+/* Cookie banner in the storefront's brand colours (vanilla-cookieconsent variables). */
+#cc-main {
+    --cc-font-family: inherit;
+    --cc-btn-primary-bg: #12864f;
+    --cc-btn-primary-border-color: #12864f;
+    --cc-btn-primary-hover-bg: #0e7043;
+    --cc-btn-primary-hover-border-color: #0e7043;
+    --cc-toggle-on-bg: #12864f;
+    --cc-link-color: #12864f;
+    --cc-modal-border-radius: 0.75rem;
+    --cc-btn-border-radius: 0.5rem;
+}

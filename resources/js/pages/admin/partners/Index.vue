@@ -1,0 +1,209 @@
+<script>
+import AdminLayout from '@/layouts/AdminLayout.vue';
+import { Head, useForm, router } from '@inertiajs/vue3';
+import { Trash2, Edit2, Plus, Handshake, Image as ImageIcon } from '@lucide/vue';
+import axios from 'axios';
+import ImageInput from '@/components/admin/media/ImageInput.vue';
+
+export default {
+  layout: AdminLayout,
+  components: { Head, Trash2, Edit2, Plus, Handshake, ImageIcon, ImageInput },
+  data() {
+    return {
+      partners: [],
+      isLoading: true,
+      isEditing: false,
+      showModal: false,
+      form: useForm({
+        id: null,
+        name: '',
+        link_url: '',
+        order: 0,
+        is_active: true,
+        logo: null
+      }),
+      originalLogo: null
+    };
+  },
+  mounted() {
+    this.fetchPartners();
+  },
+  methods: {
+    async fetchPartners() {
+      this.isLoading = true;
+      try {
+        const res = await axios.get('/admin/partners', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        this.partners = res.data.partners;
+      } catch (e) {
+        console.error('Failed to fetch partners', e);
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    openCreateModal() {
+      this.isEditing = false;
+      this.form.reset();
+      this.originalLogo = null;
+      this.showModal = true;
+    },
+    openEditModal(partner) {
+      this.isEditing = true;
+      this.form.id        = partner.id;
+      this.form.name      = partner.name;
+      this.form.link_url  = partner.link_url;
+      this.form.order     = partner.order;
+      this.form.is_active = partner.is_active;
+      this.form.logo = partner.logo;
+      this.originalLogo = partner.logo;
+      this.showModal = true;
+    },
+    submitForm() {
+      const opts = {
+        preserveScroll: true,
+        onSuccess: () => { this.showModal = false; this.fetchPartners(); }
+      };
+      // The image is only sent when it changed, so an untouched one is left alone.
+      this.form.transform(data => {
+        const payload = { ...data };
+        if (payload.logo === this.originalLogo) delete payload.logo;
+        if (this.isEditing) payload._method = 'put';
+        return payload;
+      });
+      if (this.isEditing) {
+        this.form.post(`/admin/partners/${this.form.id}`, opts);
+      } else {
+        this.form.post('/admin/partners', opts);
+      }
+    },
+    deletePartner(id) {
+      if (confirm('Are you sure you want to delete this partner?')) {
+        router.delete(`/admin/partners/${id}`, {
+          preserveScroll: true,
+          onSuccess: () => this.fetchPartners()
+        });
+      }
+    }
+  }
+}
+</script>
+
+<template>
+  <Head title="Partners & Brands" />
+
+  <div class="mb-6 flex justify-between items-center">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-800">Partners &amp; Brands</h1>
+      <p class="text-gray-500 text-sm mt-1">Manage footer partner logos and links</p>
+    </div>
+    <button @click="openCreateModal" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 transition">
+      <Plus :size="18" /> Add Partner
+    </button>
+  </div>
+
+  <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-16">Order</th>
+            <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-36">Logo</th>
+            <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Name</th>
+            <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Link URL</th>
+            <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Status</th>
+            <th class="px-5 py-4 font-semibold text-gray-600 text-sm text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="isLoading">
+            <td colspan="6" class="p-8 text-center text-gray-400">Loading...</td>
+          </tr>
+          <tr v-else-if="partners.length === 0">
+            <td colspan="6" class="p-12 text-center text-gray-400">
+              <Handshake :size="48" class="mx-auto text-gray-300 mb-2" />
+              <p>No partners added yet.</p>
+            </td>
+          </tr>
+          <tr v-else v-for="partner in partners" :key="partner.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition">
+            <td class="px-5 py-4 font-medium text-gray-800">{{ partner.order }}</td>
+            <td class="px-5 py-4">
+              <div class="w-24 h-12 bg-gray-100 rounded-md overflow-hidden flex items-center justify-center border border-gray-200">
+                <img v-if="partner.logo_url" :src="partner.logo_url" class="max-h-10 max-w-[90%] object-contain" />
+                <span v-else class="text-xs font-bold text-gray-400">Text Only</span>
+              </div>
+            </td>
+            <td class="px-5 py-4 font-medium text-gray-800">
+              <div>{{ partner.name }}</div>
+            </td>
+            <td class="px-5 py-4 text-xs text-gray-500 max-w-xs">
+              <a v-if="partner.link_url" :href="partner.link_url" target="_blank" class="truncate block hover:text-teal-600 transition">{{ partner.link_url }}</a>
+              <span v-else class="text-gray-300 italic">None</span>
+            </td>
+            <td class="px-5 py-4">
+              <span :class="partner.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'" class="px-2.5 py-1 text-xs font-semibold rounded-full">
+                {{ partner.is_active ? 'Active' : 'Draft' }}
+              </span>
+            </td>
+            <td class="px-5 py-4 text-right">
+              <div class="flex items-center justify-end gap-2">
+                <button @click="openEditModal(partner)" class="p-1.5 text-teal-600 hover:bg-teal-50 rounded-lg transition" title="Edit">
+                  <Edit2 :size="18" />
+                </button>
+                <button @click="deletePartner(partner.id)" class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition" title="Delete">
+                  <Trash2 :size="18" />
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div v-if="showModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+        <h3 class="text-lg font-bold text-gray-800">{{ isEditing ? 'Edit Partner' : 'Add Partner' }}</h3>
+        <button @click="showModal = false" class="text-gray-400 hover:text-gray-600 p-1 text-lg leading-none">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Name <span class="text-red-500">*</span></label>
+          <input v-model="form.name" type="text" placeholder="e.g. SupShip" class="w-full" required />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Link URL</label>
+          <input v-model="form.link_url" type="text" placeholder="e.g. / or https://example.com" class="w-full" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Sort Order</label>
+            <input v-model.number="form.order" type="number" min="0" class="w-full" />
+          </div>
+          <div class="flex items-end pb-1">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input v-model="form.is_active" type="checkbox" class="h-4 w-4 text-teal-600 rounded" />
+              <span class="text-sm text-gray-700">Active</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Logo Image <span class="text-xs text-gray-400">(renders name if left empty)</span></label>
+          <ImageInput v-model="form.logo" title="Choose a partner logo" preview-class="h-20 w-36" />
+          <p v-if="form.errors.logo" class="text-red-500 text-xs mt-1">{{ form.errors.logo }}</p>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 border-t border-gray-100 bg-gray-50 flex justify-end gap-3">
+        <button type="button" @click="showModal = false" class="px-4 py-2 text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition">Cancel</button>
+        <button type="button" @click="submitForm" :disabled="form.processing" class="px-6 py-2 bg-teal-600 text-white font-medium hover:bg-teal-700 rounded-lg shadow-sm transition disabled:opacity-50">
+          {{ isEditing ? 'Update' : 'Add Partner' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
