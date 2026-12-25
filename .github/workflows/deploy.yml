@@ -18,6 +18,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: production
+    timeout-minutes: 30
     env:
       # Build-time only: keep artisan away from any database on the runner.
       CACHE_STORE: array
@@ -41,6 +42,14 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22'
+          cache: npm
+
+      - name: Cache Composer packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
 
       # Production dependencies only. Scripts are skipped because the
       # post-update hook calls laravel/boost, a dev-only package.
@@ -49,8 +58,8 @@ jobs:
 
       # A throwaway .env so artisan can boot during the build (the Wayfinder
       # Vite plugin runs `php artisan wayfinder:generate`). It only lives on
-      # the GitHub runner: it is never uploaded and no database is needed.
-      # The live server keeps its own .env (MySQL) untouched.
+      # the GitHub runner and is left out of the release; the live server
+      # keeps its own .env (MySQL) untouched.
       - name: Prepare build environment
         run: |
           cp .env.example .env
@@ -58,44 +67,65 @@ jobs:
           php artisan package:discover --ansi
 
       - name: Install Node dependencies
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+        run: npm ci
 
       - name: Build frontend assets
         run: npm run build
 
-      - name: Upload to server via FTP
-        uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          server-dir: ${{ secrets.FTP_SERVER_DIR }}
-          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
-          port: ${{ vars.FTP_PORT || 21 }}
-          # Only changed files are uploaded; the sync state is kept on the
-          # server in .ftp-deploy-sync-state.json (blocked by the root .htaccess).
-          # storage/ and bootstrap/cache/ hold only their .gitignore placeholders
-          # in a fresh checkout; uploading those creates the folders Laravel
-          # needs. Files that exist only on the server are never deleted.
-          exclude: |
-            .git/**
-            .gitattributes
-            .github/**
-            node_modules/**
-            tests/**
-            docs/**
-            .superpowers/**
-            .context-mem/**
-            refactor.js
-            .env
-            .env.*
-            public/hot
-            public/storage
-            database/database.sqlite
-            database/*.sqlite*
-            storage/logs/*.log
-            storage/framework/views/*.php
-            bootstrap/cache/config.php
-            bootstrap/cache/routes-*.php
-            bootstrap/cache/events.php
+      - name: Package release
+        run: |
+          zip -rq9 "$RUNNER_TEMP/release.zip" . \
+            -x '.git/*' '.github/*' 'node_modules/*' 'tests/*' 'docs/*' \
+               '.superpowers/*' '.context-mem/*' 'refactor.js' \
+               '.env' '.env.*' 'public/hot' 'public/storage' \
+               'database/*.sqlite*' 'storage/logs/*.log' '*.DS_Store'
+          ls -lh "$RUNNER_TEMP/release.zip"
+          echo "RELEASE_SHA256=$(sha256sum "$RUNNER_TEMP/release.zip" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Prepare deploy script
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then echo "::error::DEPLOY_TOKEN secret is not set"; exit 1; fi
+          hash=$(printf '%s' "$DEPLOY_TOKEN" | sha256sum | cut -d' ' -f1)
+          sed "s/__DEPLOY_TOKEN_SHA256__/$hash/" .github/deploy/deploy.php > "$RUNNER_TEMP/deploy.php"
+
+      # Two files instead of thousands: release.zip goes to the project root,
+      # deploy.php to public/ so it can be called over HTTPS.
+      - name: Upload release via FTP
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
+          FTP_PROTOCOL: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          FTP_PORT: ${{ vars.FTP_PORT || '21' }}
+        run: |
+          cfg="$RUNNER_TEMP/ftp.cfg"
+          esc() { local v=${1//\\/\\\\}; printf '%s' "${v//\"/\\\"}"; }
+          (umask 077; printf 'user = "%s:%s"\n' "$(esc "$FTP_USERNAME")" "$(esc "$FTP_PASSWORD")" > "$cfg")
+
+          dir="/${FTP_SERVER_DIR#/}"; dir="${dir%/}/"
+          url="ftp://$FTP_SERVER:$FTP_PORT$dir"
+          ssl=(--ssl-reqd); [ "$FTP_PROTOCOL" = ftp ] && ssl=()
+
+          upload() {
+            curl -sS --fail "${ssl[@]}" -K "$cfg" --ftp-create-dirs \
+              --connect-timeout 30 --retry 3 --retry-all-errors \
+              -T "$1" "$url$2"
+            echo "Uploaded $2"
+          }
+          upload "$RUNNER_TEMP/release.zip" release.zip
+          upload "$RUNNER_TEMP/deploy.php" public/deploy.php
+          rm -f "$cfg"
+
+      - name: Install release on server
+        env:
+          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          curl -sS --fail-with-body --max-time 900 -X POST \
+            -H "X-Deploy-Token: $DEPLOY_TOKEN" \
+            -H "X-Release-Sha256: $RELEASE_SHA256" \
+            "${DEPLOY_URL%/}/deploy.php" | tee "$RUNNER_TEMP/deploy.log" || true
+          grep -qx 'DEPLOY OK' "$RUNNER_TEMP/deploy.log"
