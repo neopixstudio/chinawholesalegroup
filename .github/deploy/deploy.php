@@ -8,9 +8,16 @@
  * deletes itself when it finishes. It only runs for a POST request that
  * carries the deploy token; anything else gets a plain 404.
  *
- * Steps: verify release.zip checksum -> maintenance mode -> extract ->
- * swap vendor/ and public/build/ -> copy the rest over -> clear caches ->
- * migrate -> maintenance off.
+ * While the site is live: verify release.zip checksum -> extract -> compare
+ * with the live files and back up the ones that change.
+ * In maintenance mode: swap vendor/ and public/build/ -> move changed files
+ * into place -> clear caches -> migrate.
+ * Live again: delete the old files.
+ *
+ * If anything fails in maintenance mode, the previous code is put back before
+ * the site goes live again. Database migrations are NOT undone, so migrations
+ * should keep working with the previous code. If the code cannot be put back
+ * completely, the site stays in maintenance mode until a deploy succeeds.
  */
 
 declare(strict_types=1);
@@ -39,7 +46,18 @@ $zipPath = $base.'/release.zip';
 $staging = $base.'/.deploy-staging';
 $old = $base.'/.deploy-old';
 $maintenance = $base.'/storage/framework/maintenance.php';
-$state = ['maintenance' => false, 'ok' => false, 'lock' => null];
+$swapDirs = ['vendor', 'public/build']; // replaced as a whole, never mixing old and new files
+$state = [
+    'maintenance' => false, // this script put the site in maintenance mode
+    'broken' => false,      // an earlier deploy left the site incomplete
+    'ok' => false,
+    'lock' => null,
+    'swapped' => [],        // [live folder, its backup or null, where to put the new one], in order
+    'installed' => [],      // [live file, its backup or null], in order
+];
+
+// Marks a maintenance file as ours, as opposed to one from `php artisan down`.
+const MAINTENANCE_MARK = '/* written by deploy.php */';
 
 function say(string $message): void
 {
@@ -77,16 +95,28 @@ function removeTree(string $path): void
     @rmdir($path);
 }
 
-function copyTree(string $from, string $to): int
+/**
+ * Files in the staging folder that are new or differ from the live site, as
+ * relative paths. Creates missing live folders on the way.
+ *
+ * @param  list<string>  $skip
+ * @return list<string>
+ */
+function changedFiles(string $staging, string $base, array $skip): array
 {
-    $count = 0;
+    $relative = fn (SplFileInfo $item): string => substr($item->getPathname(), strlen($staging) + 1);
     $items = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($from, FilesystemIterator::SKIP_DOTS),
+        new RecursiveCallbackFilterIterator(
+            new RecursiveDirectoryIterator($staging, FilesystemIterator::SKIP_DOTS),
+            fn (SplFileInfo $item): bool => ! in_array($relative($item), $skip, true),
+        ),
         RecursiveIteratorIterator::SELF_FIRST,
     );
+    $changed = [];
 
     foreach ($items as $item) {
-        $target = $to.substr($item->getPathname(), strlen($from));
+        $path = $relative($item);
+        $target = "{$base}/{$path}";
 
         if ($item->isDir()) {
             if (! is_dir($target) && ! @mkdir($target, 0755, true)) {
@@ -96,27 +126,96 @@ function copyTree(string $from, string $to): int
             continue;
         }
 
-        if (! @copy($item->getPathname(), $target)) {
-            fail("cannot write {$target}");
+        if (is_dir($target)) {
+            fail("{$target} is a directory but the release has a file there");
         }
 
-        $count++;
+        if (! is_file($target)
+            || filesize($target) !== $item->getSize()
+            || hash_file('sha256', $target) !== hash_file('sha256', $item->getPathname())) {
+            $changed[] = $path;
+        }
     }
 
-    return $count;
+    return $changed;
 }
 
-// Always: leave maintenance mode, drop the upload and this script, release the lock.
-register_shutdown_function(function () use (&$state, $maintenance, $zipPath, $base): void {
+/** Put the previous code back, newest change first. Returns false if anything could not be restored. */
+function rollBack(array $state): bool
+{
+    $ok = true;
+
+    foreach (array_reverse($state['installed']) as [$target, $backup]) {
+        // copy() gives the file a fresh modification time, so compiled views and OPcache notice it.
+        $restored = $backup !== null ? @copy($backup, $target) : (! file_exists($target) || @unlink($target));
+
+        if (! $restored) {
+            say("Could not restore {$target}");
+            $ok = false;
+        }
+    }
+
+    foreach (array_reverse($state['swapped']) as [$live, $backup, $aside]) {
+        $restored = (! is_dir($live) || @rename($live, $aside)) && ($backup === null || @rename($backup, $live));
+
+        if (! $restored) {
+            say("Could not restore {$live}");
+            $ok = false;
+        }
+    }
+
+    return $ok;
+}
+
+function clearCodeCaches(string $base): void
+{
+    // Stale caches would point at the wrong code; packages.php and services.php come with the code.
+    foreach (glob($base.'/bootstrap/cache/*.php') ?: [] as $file) {
+        if (! in_array(basename($file), ['packages.php', 'services.php'], true)) {
+            @unlink($file);
+        }
+    }
+
+    clearstatcache(true);
+
+    if (function_exists('opcache_reset')) {
+        @opcache_reset();
+    }
+}
+
+// Always: roll back a failed install, leave maintenance mode, drop the upload and this script, release the lock.
+register_shutdown_function(function () use (&$state, $maintenance, $zipPath, $base, $staging, $old): void {
     $error = error_get_last();
 
     if (! $state['ok'] && $error !== null && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
         say("FAILED: {$error['message']} in {$error['file']}:{$error['line']}");
     }
 
-    if ($state['maintenance']) {
+    $restored = true;
+
+    if (! $state['ok'] && ($state['installed'] || $state['swapped'])) {
+        $restored = rollBack($state);
+        clearCodeCaches($base);
+        say($restored
+            ? 'Previous code restored (database migrations that already ran were not undone)'
+            : 'ROLLBACK INCOMPLETE: old files are kept in .deploy-old');
+    }
+
+    if ($state['maintenance'] && ! $state['ok'] && (! $restored || $state['broken'])) {
+        say('Site stays in maintenance mode: fix the problem and deploy again');
+    } elseif ($state['maintenance']) {
         @unlink($maintenance);
         say('Maintenance mode off');
+    }
+
+    // The workflow looks for this line; the site is live, only cleanup is left.
+    if ($state['ok']) {
+        say('DEPLOY OK');
+    }
+
+    if ($state['lock'] !== null && $restored) {
+        removeTree($staging);
+        removeTree($old);
     }
 
     @unlink($zipPath);
@@ -135,11 +234,13 @@ register_shutdown_function(function () use (&$state, $maintenance, $zipPath, $ba
 
 // --- Pre-flight: nothing on the live site changes until these pass. ---
 
-$state['lock'] = fopen($base.'/.deploy.lock', 'c');
+$lock = fopen($base.'/.deploy.lock', 'c');
 
-if ($state['lock'] === false || ! flock($state['lock'], LOCK_EX | LOCK_NB)) {
+if ($lock === false || ! flock($lock, LOCK_EX | LOCK_NB)) {
     fail('another deploy is running');
 }
+
+$state['lock'] = $lock;
 
 if (PHP_VERSION_ID < 80400) {
     fail('PHP 8.4 or newer is required; this server runs PHP '.PHP_VERSION);
@@ -171,51 +272,81 @@ if ($zip->open($zipPath) !== true || ! $zip->extractTo($staging)) {
 say("Extracted {$zip->numFiles} entries");
 $zip->close();
 
+// Compare and back up now, so the site is only down for the moves and migrations.
+removeTree($old);
+$changed = changedFiles($staging, $base, $swapDirs);
+
+foreach ($changed as $path) {
+    if (! is_file("{$base}/{$path}")) {
+        continue;
+    }
+
+    $backup = "{$old}/files/{$path}";
+
+    if ((! is_dir(dirname($backup)) && ! @mkdir(dirname($backup), 0755, true)) || ! @copy("{$base}/{$path}", $backup)) {
+        fail("cannot back up {$path}");
+    }
+}
+
+if (! is_dir($old) && ! @mkdir($old, 0755, true)) {
+    fail("cannot create {$old}");
+}
+
+say(count($changed).' changed files outside '.implode(' and ', $swapDirs));
+
 // --- Install: the site shows a 503 "updating" page from here on. ---
 
-if (! is_file($maintenance)) {
+if (is_file($maintenance) && str_contains((string) file_get_contents($maintenance), MAINTENANCE_MARK)) {
+    // Left by a deploy that died or could not roll back: only a successful deploy may lift it.
+    $state['maintenance'] = $state['broken'] = true;
+    say('Maintenance mode was still on from a failed deploy');
+} elseif (! is_file($maintenance)) {
     @mkdir(dirname($maintenance), 0775, true);
-    file_put_contents($maintenance, "<?php\nhttp_response_code(503);\nheader('Retry-After: 60');\necho 'We are updating the site. Please check back in a minute.';\nexit;\n");
+    file_put_contents($maintenance, "<?php\n".MAINTENANCE_MARK."\nhttp_response_code(503);\nheader('Retry-After: 60');\necho 'We are updating the site. Please check back in a minute.';\nexit;\n");
     $state['maintenance'] = true;
     say('Maintenance mode on');
 }
 
-// Swap whole folders that must not mix old and new files.
-removeTree($old);
-@mkdir($old, 0755, true);
+$downSince = microtime(true);
 
-foreach (['vendor', 'public/build'] as $dir) {
+foreach ($swapDirs as $dir) {
     if (! is_dir("{$staging}/{$dir}")) {
         continue;
     }
 
-    if (is_dir("{$base}/{$dir}") && ! @rename("{$base}/{$dir}", $old.'/'.str_replace('/', '_', $dir))) {
+    $live = "{$base}/{$dir}";
+    $backup = is_dir($live) ? $old.'/'.str_replace('/', '_', $dir) : null;
+
+    if ($backup !== null && ! @rename($live, $backup)) {
         fail("cannot move old {$dir} aside");
     }
 
-    @mkdir(dirname("{$base}/{$dir}"), 0755, true);
+    $state['swapped'][] = [$live, $backup, "{$staging}/{$dir}"];
 
-    if (! @rename("{$staging}/{$dir}", "{$base}/{$dir}")) {
+    if (! @rename("{$staging}/{$dir}", $live)) {
         fail("cannot move new {$dir} into place");
     }
 
     say("Replaced {$dir}/");
 }
 
-say('Copied '.copyTree($staging, $base).' files');
-removeTree($staging);
-removeTree($old);
+foreach ($changed as $path) {
+    $target = "{$base}/{$path}";
+    $backup = is_file($target) ? "{$old}/files/{$path}" : null;
+    $mode = $backup !== null ? fileperms($target) & 0777 : 0644;
 
-// Stale caches would point at the old code; packages.php and services.php come from the release.
-foreach (glob($base.'/bootstrap/cache/*.php') ?: [] as $file) {
-    if (! in_array(basename($file), ['packages.php', 'services.php'], true)) {
-        @unlink($file);
+    // Fresh modification time, so compiled views and OPcache notice the change.
+    @touch("{$staging}/{$path}");
+    @chmod("{$staging}/{$path}", $mode);
+    $state['installed'][] = [$target, $backup];
+
+    if (! @rename("{$staging}/{$path}", $target)) {
+        fail("cannot write {$target}");
     }
 }
 
-if (function_exists('opcache_reset')) {
-    @opcache_reset();
-}
+say('Installed '.count($changed).' files');
+clearCodeCaches($base);
 
 // --- Laravel tasks, on the new code. ---
 
@@ -248,5 +379,5 @@ try {
     fail(get_class($e).': '.$e->getMessage());
 }
 
-$state['ok'] = true;
-say('DEPLOY OK');
+say(sprintf('Site was in maintenance mode for %.1f seconds', microtime(true) - $downSince));
+$state['ok'] = true; // the shutdown function takes the site live and cleans up
