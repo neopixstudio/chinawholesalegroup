@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Seller;
 
 use App\Http\Controllers\Admin\Concerns\SavesProducts;
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Inventory\StockItem;
 use App\Models\Category;
@@ -20,7 +21,7 @@ use Inertia\Inertia;
  */
 class ProductController extends Controller
 {
-    use SavesProducts;
+    use RunsBulkActions, SavesProducts;
 
     public const REVIEW = ['pending' => 'Waiting for review', 'approved' => 'Live', 'rejected' => 'Rejected'];
 
@@ -142,6 +143,14 @@ class ProductController extends Controller
         $this->find($product)->delete();
 
         return redirect()->route('seller.products.index')->with('success', 'Product removed.');
+    }
+
+    /** Bulk action on the ticked products; only the seller's own can be found. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => $this->seller()->ownProducts()->findMany($ids), [
+            'delete' => ['removed', fn (Product $product) => $product->delete()],
+        ], 'product');
     }
 
     private function seller(): \App\Models\Seller

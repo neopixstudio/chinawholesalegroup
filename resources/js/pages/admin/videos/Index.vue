@@ -3,13 +3,16 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head, useForm, router } from '@inertiajs/vue3';
 import { Trash2, Edit2, Plus, Play, Video } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import ImageInput from '@/components/admin/media/ImageInput.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Trash2, Edit2, Plus, Play, Video, ImageInput },
+  components: { BulkBar, BulkCheck, Head, Trash2, Edit2, Plus, Play, Video, ImageInput },
   data() {
     return {
+      picked: [],
       videos: [],
       isLoading: true,
       isEditing: false,
@@ -24,6 +27,23 @@ export default {
       }),
       originalThumbnail: null
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'activate', label: 'Activate' },
+        { name: 'deactivate', label: 'Deactivate' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Delete the selected videos? This cannot be undone.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Order': r => r.order,
+        'Title': r => r.title,
+        'YouTube link': r => r.youtube_url,
+        'Active': r => (r.is_active ? 'Yes' : 'No'),
+      };
+    },
   },
   mounted() {
     this.fetchVideos();
@@ -105,6 +125,7 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="videos.map(r => r.id)" /></th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-16">Order</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-36">Thumbnail</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Title</th>
@@ -115,15 +136,16 @@ export default {
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="6" class="p-8 text-center text-gray-400">Loading...</td>
+            <td colspan="7" class="p-8 text-center text-gray-400">Loading...</td>
           </tr>
           <tr v-else-if="videos.length === 0">
-            <td colspan="6" class="p-12 text-center text-gray-400">
+            <td colspan="7" class="p-12 text-center text-gray-400">
               <Video :size="48" class="mx-auto text-gray-300 mb-2" />
               <p>No videos added yet.</p>
             </td>
           </tr>
           <tr v-else v-for="video in videos" :key="video.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition">
+            <td class="pl-5 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="video.id" /></td>
             <td class="px-5 py-4 font-medium text-gray-800">{{ video.order }}</td>
             <td class="px-5 py-4">
               <div class="w-24 h-14 bg-gray-100 rounded-md overflow-hidden relative group">
@@ -208,4 +230,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="videos" url="/admin/videos/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="videos" @done="fetchVideos" />
 </template>

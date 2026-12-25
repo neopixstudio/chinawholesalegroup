@@ -3,12 +3,15 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
 import { Ban, Trash2, UserCheck, Users, Search, ChevronLeft, ChevronRight } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Ban, Trash2, UserCheck, Users, Search, ChevronLeft, ChevronRight },
+  components: { BulkBar, BulkCheck, Head, Ban, Trash2, UserCheck, Users, Search, ChevronLeft, ChevronRight },
   data() {
     return {
+      picked: [],
       customers: [],
       pagination: {},
       search: '',
@@ -20,6 +23,29 @@ export default {
         inactive: { label: 'Inactive', class: 'bg-gray-100 text-gray-600', hint: 'No order in the last 90 days' },
       },
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'block', label: 'Block', danger: true, confirm: 'They will be signed out and cannot sign in or order on either site. Their current orders stay as they are.' },
+        { name: 'unblock', label: 'Unblock', confirm: 'They will be able to sign in and order again.' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Delete these accounts? This cannot be undone. Their orders are kept for your records.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Name': r => r.name,
+        'Email': r => r.email,
+        'Phone': r => r.phone,
+        'District': r => r.district,
+        'Orders': r => r.orders_count,
+        'Total spent': r => r.total_spent || 0,
+        'Last order': r => this.formatDay(r.last_order_at),
+        'RTO count': r => r.rto_count,
+        'Status': r => this.statuses[r.status].label,
+        'Joined': r => this.formatDay(r.created_at),
+      };
+    },
   },
   mounted() {
     this.fetchCustomers();
@@ -128,6 +154,7 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="customers.map(r => r.id)" /></th>
             <th class="px-3 py-4 font-semibold text-gray-600 text-sm whitespace-nowrap">Name</th>
             <th class="px-3 py-4 font-semibold text-gray-600 text-sm whitespace-nowrap">Phone</th>
             <th class="px-3 py-4 font-semibold text-gray-600 text-sm whitespace-nowrap">District</th>
@@ -143,15 +170,16 @@ export default {
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="11" class="p-8 text-center text-gray-400">Loading customers...</td>
+            <td colspan="12" class="p-8 text-center text-gray-400">Loading customers...</td>
           </tr>
           <tr v-else-if="customers.length === 0">
-            <td colspan="11" class="p-12 text-center text-gray-400">
+            <td colspan="12" class="p-12 text-center text-gray-400">
               <Users :size="48" class="mx-auto text-gray-300 mb-2" />
               <p>No customers found.</p>
             </td>
           </tr>
           <tr v-else v-for="customer in customers" :key="customer.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition">
+            <td class="pl-5 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="customer.id" /></td>
             <td class="px-3 py-4 font-medium text-gray-800">
               <div class="flex items-center gap-3">
                 <div class="w-8 h-8 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center font-bold text-sm">
@@ -235,4 +263,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="customers" url="/admin/customers/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="customers" :pagination="pagination" @done="fetchCustomers" />
 </template>

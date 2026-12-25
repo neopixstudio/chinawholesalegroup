@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -10,6 +11,8 @@ use Inertia\Inertia;
 
 class ProductPriceController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         if (!$request->ajax() || $request->header('X-Inertia')) {
@@ -48,5 +51,26 @@ class ProductPriceController extends Controller
         ], [
             'original_price.gte' => 'The compare-at price must be at least the selling price.',
         ]);
+    }
+
+    /** Raises or lowers the prices of the ticked products, and of their variants, by a percentage. */
+    public function bulk(Request $request)
+    {
+        $change = function (Product $product, $percent) {
+            $new = fn ($price) => round((float) $price * (1 + $percent / 100), 2);
+            $tooHigh = fn ($price, $original) => $original !== null && (float) $original < $new($price);
+
+            if ($tooHigh($product->base_price, $product->original_price)
+                || $product->variants->contains(fn ($variant) => $tooHigh($variant->price, $variant->original_price))) {
+                return 'The new price would be above the compare-at price.';
+            }
+
+            $product->update(['base_price' => $new($product->base_price)]);
+            $product->variants->each(fn ($variant) => $variant->update(['price' => $new($variant->price)]));
+        };
+
+        return $this->runBulk($request, fn ($ids) => Product::with('variants')->findMany($ids), [
+            'change_price' => ['repriced', $change, ['required', 'numeric', 'between:-90,500', 'not_in:0']],
+        ], 'product');
     }
 }

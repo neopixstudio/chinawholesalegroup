@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Inventory\StockLevel;
 use App\Models\ContactMessage;
@@ -14,6 +15,8 @@ use Inertia\Inertia;
 
 class NotificationController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         // 1. Gather Real-Time Admin Alerts
@@ -128,5 +131,13 @@ class NotificationController extends Controller
     {
         $notification->delete();
         return back()->with('success', 'Notification deleted successfully.');
+    }
+
+    /** Bulk action on the rows ticked in the list. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => Notification::findMany($ids), [
+            'delete' => ['deleted', fn (Notification $notification) => $notification->delete()],
+        ], 'notification');
     }
 }

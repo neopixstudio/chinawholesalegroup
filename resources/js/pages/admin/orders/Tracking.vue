@@ -50,6 +50,7 @@
         <table class="w-full text-left border-collapse text-sm">
           <thead>
             <tr class="bg-gray-50/50 border-b border-gray-100 text-gray-500 font-semibold text-xs uppercase tracking-wider">
+              <th class="pl-6 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="orders.map(r => r.id)" /></th>
               <th class="p-4 pl-6">Order #</th>
               <th class="p-4">Customer</th>
               <th class="p-4">Courier / Waybill</th>
@@ -61,7 +62,7 @@
           </thead>
           <tbody class="divide-y divide-gray-50">
             <tr v-if="isLoading">
-              <td colspan="7" class="p-12 text-center text-gray-400">
+              <td colspan="8" class="p-12 text-center text-gray-400">
                 <div class="inline-flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full bg-teal-500 animate-ping"></span>
                   Loading tracking details...
@@ -69,13 +70,14 @@
               </td>
             </tr>
             <tr v-else-if="orders.length === 0">
-              <td colspan="7" class="p-12 text-center text-gray-400">
+              <td colspan="8" class="p-12 text-center text-gray-400">
                 <Truck :size="36" class="mx-auto text-gray-300 mb-2" />
                 <p class="font-medium text-gray-600">No shipments found</p>
                 <p class="text-xs text-gray-400 mt-1">Try broadening your search or filter criteria.</p>
               </td>
             </tr>
             <tr v-else v-for="order in orders" :key="order.id" class="hover:bg-gray-50/60 transition">
+              <td class="pl-6 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="order.id" /></td>
               <td class="p-4 pl-6 font-semibold text-gray-800">
                 <span class="font-mono text-teal-700 font-bold">#{{ order.order_number }}</span>
                 <span class="block text-xs font-normal text-gray-400 mt-0.5">{{ formatDate(order.created_at) }}</span>
@@ -242,6 +244,8 @@
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="orders" url="/admin/orders/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="tracking" :pagination="pagination" @done="fetchOrders" />
 </template>
 
 <script>
@@ -250,10 +254,12 @@ import OrderTabs from '@/components/admin/OrderTabs.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import { Truck, Search, ChevronLeft, ChevronRight, Navigation, X } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, OrderTabs, Truck, Search, ChevronLeft, ChevronRight, Navigation, X },
+  components: { BulkBar, BulkCheck, Head, OrderTabs, Truck, Search, ChevronLeft, ChevronRight, Navigation, X },
   props: {
     couriers: { type: Array, default: () => [] },
     initialCounts: {
@@ -263,6 +269,7 @@ export default {
   },
   data() {
     return {
+      picked: [],
       orders: [],
       pagination: {},
       search: '',
@@ -279,6 +286,29 @@ export default {
         tracking_notes: ''
       })
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'tracking_status', label: 'Set tracking status', confirm: 'Orders move to Shipped or Delivered to match. Cancelled and returned orders keep their status.', options: Object.fromEntries(['order_placed', 'processing', 'in_transit', 'customs', 'out_for_delivery', 'delivered'].map(s => [s, this.formatTrackingStatus(s)])) },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Order': r => r.order_number,
+        'Date': r => this.formatDate(r.created_at),
+        'Customer': r => r.customer_name,
+        'Email': r => r.customer_email,
+        'Phone': r => r.customer_phone,
+        'Courier': r => r.courier_name,
+        'Tracking number': r => r.tracking_number,
+        'Tracking status': r => this.formatTrackingStatus(r.tracking_status || 'order_placed'),
+        'Estimated delivery': r => r.estimated_delivery,
+        'Total': r => r.total_price,
+        'Status': r => r.status_label,
+        'Payment': r => r.payment_status,
+      };
+    },
   },
   mounted() {
     this.fetchOrders();

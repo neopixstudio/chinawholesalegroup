@@ -46,6 +46,7 @@
         <table class="w-full text-left border-collapse text-sm">
           <thead>
             <tr class="bg-gray-50/50 border-b border-gray-100 text-gray-500 font-semibold text-xs uppercase tracking-wider">
+              <th class="pl-6 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="orders.map(r => r.id)" /></th>
               <th class="p-4 pl-6">Order #</th>
               <th class="p-4">Customer &amp; Contact</th>
               <th class="p-4">Payment Issue</th>
@@ -56,7 +57,7 @@
           </thead>
           <tbody class="divide-y divide-gray-50">
             <tr v-if="isLoading">
-              <td colspan="6" class="p-12 text-center text-gray-400">
+              <td colspan="7" class="p-12 text-center text-gray-400">
                 <div class="inline-flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full bg-teal-500 animate-ping"></span>
                   Loading incomplete orders...
@@ -64,13 +65,14 @@
               </td>
             </tr>
             <tr v-else-if="orders.length === 0">
-              <td colspan="6" class="p-12 text-center text-gray-400">
+              <td colspan="7" class="p-12 text-center text-gray-400">
                 <CheckCircle2 :size="36" class="mx-auto text-emerald-400 mb-2" />
                 <p class="font-medium text-gray-700">All caught up!</p>
                 <p class="text-xs text-gray-400 mt-1">There are no incomplete or unpaid orders right now.</p>
               </td>
             </tr>
             <tr v-else v-for="order in orders" :key="order.id" class="hover:bg-gray-50/60 transition">
+              <td class="pl-6 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="order.id" /></td>
               <td class="p-4 pl-6 font-semibold text-gray-800">
                 <span class="font-mono text-teal-700 font-bold">#{{ order.order_number }}</span>
                 <span class="block text-xs font-normal text-gray-400 mt-0.5">{{ formatDate(order.created_at) }}</span>
@@ -244,6 +246,8 @@
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="orders" url="/admin/orders/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="incomplete-orders" :pagination="pagination" @done="fetchOrders" />
 </template>
 
 <script>
@@ -254,10 +258,12 @@ import DuplicateOrderWarning from '@/components/admin/DuplicateOrderWarning.vue'
 import { Head, router } from '@inertiajs/vue3';
 import { AlertCircle, Search, ChevronLeft, ChevronRight, Phone, Mail, Check, Trash2, Eye, CheckCircle2, ShoppingCart, X } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, OrderTabs, CustomerRtoBadge, DuplicateOrderWarning, AlertCircle, Search, ChevronLeft, ChevronRight, Phone, Mail, Check, Trash2, Eye, CheckCircle2, ShoppingCart, X },
+  components: { BulkBar, BulkCheck, Head, OrderTabs, CustomerRtoBadge, DuplicateOrderWarning, AlertCircle, Search, ChevronLeft, ChevronRight, Phone, Mail, Check, Trash2, Eye, CheckCircle2, ShoppingCart, X },
   props: {
     initialCounts: {
       type: Object,
@@ -266,6 +272,7 @@ export default {
   },
   data() {
     return {
+      picked: [],
       orders: [],
       pagination: {},
       search: '',
@@ -275,6 +282,27 @@ export default {
       showModal: false,
       selectedOrder: null
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'confirm_paid', label: 'Confirm paid', confirm: 'Mark these orders as Paid? Pending and confirmed ones also move to Processing.' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Only cancelled or returned (RTO), unpaid orders can be deleted; others are skipped. This cannot be undone.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Order': r => r.order_number,
+        'Date': r => this.formatDate(r.created_at),
+        'Customer': r => r.customer_name,
+        'Email': r => r.customer_email,
+        'Phone': r => r.customer_phone,
+        'Due on delivery': r => r.pay_on_delivery_amount,
+        'Total': r => r.total_price,
+        'Status': r => r.status_label,
+        'Payment': r => r.payment_status,
+      };
+    },
   },
   mounted() {
     this.fetchOrders();

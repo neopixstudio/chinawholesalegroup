@@ -17,6 +17,7 @@ use App\Models\WarehouseStock;
 use App\Support\DocumentNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class InventoryController extends Controller
@@ -52,11 +53,13 @@ class InventoryController extends Controller
         return response()->json(['items' => $products]);
     }
 
-    /** A single-line stock adjustment from the overview's Adjust button. */
+    /** A stock adjustment from the overview: the same change for one item, or for each ticked item. */
     public function adjust(Request $request)
     {
+        $request->mergeIfMissing(['items' => [$request->input('item')]]);
         $validated = $request->validate([
-            'item' => ['required', 'regex:/^\d+:\d+$/'],
+            'items' => ['required', 'array', 'min:1', 'max:200'],
+            'items.*' => ['required', 'distinct', 'regex:/^\d+:\d+$/'],
             'warehouse_id' => ['required', 'exists:warehouses,id'],
             'quantity' => ['required', 'integer', 'not_in:0'],
             'reason' => ['required', 'in:' . implode(',', array_keys(StockAdjustmentResource::REASONS))],
@@ -68,7 +71,7 @@ class InventoryController extends Controller
             'warehouse_id' => $validated['warehouse_id'],
             'reason' => $validated['reason'],
             'date' => now()->toDateString(),
-            'items' => [['item' => $validated['item'], 'quantity' => (int) $validated['quantity']]],
+            'items' => array_map(fn ($item) => ['item' => $item, 'quantity' => (int) $validated['quantity']], array_values($validated['items'])),
             'notes' => $validated['notes'] ?? null,
         ]);
 
@@ -130,6 +133,26 @@ class InventoryController extends Controller
             ->update(['reorder_level' => $validated['reorder_level'], 'bin_location' => $validated['bin_location'] ?? null]);
 
         return response()->json(['message' => 'Saved.']);
+    }
+
+    /** Sets the reorder level or the bin of every ticked item in one warehouse. */
+    public function bulkWarehouseStock(Request $request, Warehouse $warehouse)
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'in:reorder_level,bin_location'],
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['distinct', 'regex:/^\d+:\d+$/'],
+            'value' => $request->input('action') === 'reorder_level' ? ['required', 'integer', 'min:0'] : ['nullable', 'string', 'max:50'],
+        ]);
+
+        DB::transaction(function () use ($validated, $warehouse) {
+            foreach ($validated['ids'] as $key) {
+                Stock::row($warehouse->id, StockItem::fromKey($key))->update([$validated['action'] => $validated['value'] ?? null]);
+            }
+        });
+        $count = count($validated['ids']);
+
+        return response()->json(['message' => $count.($count === 1 ? ' item' : ' items').' updated.', 'done' => $count, 'skipped' => 0]);
     }
 
     private function products(Request $request)

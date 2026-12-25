@@ -25,6 +25,7 @@ Route::prefix('seller')->name('seller.')->group(function () {
         Route::get('dashboard', Seller\DashboardController::class)->name('dashboard');
 
         Route::patch('products/{product}/stock', [Seller\ProductController::class, 'stock'])->whereNumber('product')->name('products.stock');
+        Route::post('products/bulk', [Seller\ProductController::class, 'bulk'])->name('products.bulk');
         Route::resource('products', Seller\ProductController::class)->except('show')->whereNumber('product');
 
         Route::get('orders', [Seller\OrderController::class, 'index'])->name('orders.index');

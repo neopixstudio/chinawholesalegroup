@@ -3,13 +3,16 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head, useForm, router } from '@inertiajs/vue3';
 import { Trash2, Edit2, Plus, Handshake, Image as ImageIcon } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import ImageInput from '@/components/admin/media/ImageInput.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Trash2, Edit2, Plus, Handshake, ImageIcon, ImageInput },
+  components: { BulkBar, BulkCheck, Head, Trash2, Edit2, Plus, Handshake, ImageIcon, ImageInput },
   data() {
     return {
+      picked: [],
       partners: [],
       isLoading: true,
       isEditing: false,
@@ -24,6 +27,23 @@ export default {
       }),
       originalLogo: null
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'activate', label: 'Activate' },
+        { name: 'deactivate', label: 'Deactivate' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Delete the selected partners? This cannot be undone.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Order': r => r.order,
+        'Name': r => r.name,
+        'Link': r => r.link_url,
+        'Active': r => (r.is_active ? 'Yes' : 'No'),
+      };
+    },
   },
   mounted() {
     this.fetchPartners();
@@ -105,6 +125,7 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="partners.map(r => r.id)" /></th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-16">Order</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-36">Logo</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Name</th>
@@ -115,15 +136,16 @@ export default {
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="6" class="p-8 text-center text-gray-400">Loading...</td>
+            <td colspan="7" class="p-8 text-center text-gray-400">Loading...</td>
           </tr>
           <tr v-else-if="partners.length === 0">
-            <td colspan="6" class="p-12 text-center text-gray-400">
+            <td colspan="7" class="p-12 text-center text-gray-400">
               <Handshake :size="48" class="mx-auto text-gray-300 mb-2" />
               <p>No partners added yet.</p>
             </td>
           </tr>
           <tr v-else v-for="partner in partners" :key="partner.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition">
+            <td class="pl-5 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="partner.id" /></td>
             <td class="px-5 py-4 font-medium text-gray-800">{{ partner.order }}</td>
             <td class="px-5 py-4">
               <div class="w-24 h-12 bg-gray-100 rounded-md overflow-hidden flex items-center justify-center border border-gray-200">
@@ -206,4 +228,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="partners" url="/admin/partners/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="partners" @done="fetchPartners" />
 </template>

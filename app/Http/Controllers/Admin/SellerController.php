@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\Seller;
 use Illuminate\Http\Request;
@@ -10,6 +11,8 @@ use Inertia\Inertia;
 
 class SellerController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         if ($request->ajax() && !$request->header('X-Inertia')) {
@@ -97,5 +100,15 @@ class SellerController extends Controller
     {
         $seller->delete();
         return back()->with('success', 'Seller account deleted successfully.');
+    }
+
+    /** Bulk action on the rows ticked in the list. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => Seller::findMany($ids), [
+            'activate' => ['activated', fn (Seller $record) => $record->update(['is_active' => true])],
+            'deactivate' => ['deactivated', fn (Seller $record) => $record->update(['is_active' => false])],
+            'delete' => ['deleted', fn (Seller $record) => $record->delete()],
+        ], 'seller');
     }
 }

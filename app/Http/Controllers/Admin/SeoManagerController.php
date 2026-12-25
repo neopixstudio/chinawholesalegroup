@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Page;
@@ -25,6 +26,8 @@ use Inertia\Inertia;
  */
 class SeoManagerController extends Controller
 {
+    use RunsBulkActions;
+
     private const TYPES = [
         'products'   => [Product::class, 'title'],
         'categories' => [Category::class, 'name'],
@@ -78,6 +81,21 @@ class SeoManagerController extends Controller
         $model->touch(); // refresh sitemap lastmod + IndexNow ping
 
         return response()->json(['message' => 'SEO saved.', 'row' => $this->row($type, $model->fresh('seo'))]);
+    }
+
+    /** Hides the ticked pages from search engines, or lets them back in. */
+    public function bulk(Request $request, string $type): JsonResponse
+    {
+        abort_unless(isset(self::TYPES[$type]), 404);
+        $set = fn (bool $noindex) => function (Model $model) use ($noindex) {
+            $model->seo()->updateOrCreate([], ['noindex' => $noindex]);
+            $model->touch(); // refresh sitemap lastmod + IndexNow ping
+        };
+
+        return $this->runBulk($request, fn ($ids) => self::TYPES[$type][0]::findMany($ids), [
+            'noindex' => ['hidden from search engines', $set(true)],
+            'index' => ['shown to search engines', $set(false)],
+        ], 'page');
     }
 
     // ------------------------------------------------------------------

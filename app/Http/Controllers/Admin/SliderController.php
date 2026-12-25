@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\Slider;
 use Illuminate\Http\Request;
@@ -11,6 +12,8 @@ use App\Support\MediaInput;
 
 class SliderController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         if ($request->ajax() && !$request->header('X-Inertia')) {
@@ -72,5 +75,15 @@ class SliderController extends Controller
         $slider->delete();
 
         return redirect()->back()->with('success', 'Slider deleted successfully.');
+    }
+
+    /** Bulk action on the rows ticked in the list. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => Slider::findMany($ids), [
+            'activate' => ['activated', fn (Slider $record) => $record->update(['is_active' => true])],
+            'deactivate' => ['deactivated', fn (Slider $record) => $record->update(['is_active' => false])],
+            'delete' => ['deleted', fn (Slider $record) => $record->delete()],
+        ], 'slider');
     }
 }

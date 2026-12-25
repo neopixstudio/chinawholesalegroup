@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\VideoCarousel;
 use Illuminate\Http\Request;
@@ -11,6 +12,8 @@ use Inertia\Inertia;
 
 class VideoCarouselController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         if ($request->ajax() && !$request->header('X-Inertia')) {
@@ -69,5 +72,15 @@ class VideoCarouselController extends Controller
         $video->delete();
 
         return back()->with('success', 'Video deleted successfully.');
+    }
+
+    /** Bulk action on the rows ticked in the list. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => VideoCarousel::findMany($ids), [
+            'activate' => ['activated', fn (VideoCarousel $record) => $record->update(['is_active' => true])],
+            'deactivate' => ['deactivated', fn (VideoCarousel $record) => $record->update(['is_active' => false])],
+            'delete' => ['deleted', fn (VideoCarousel $record) => $record->delete()],
+        ], 'video');
     }
 }

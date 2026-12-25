@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import EmptyState from '@/components/panel/EmptyState.vue';
 import PageHeader from '@/components/panel/PageHeader.vue';
 import Pagination from '@/components/panel/Pagination.vue';
@@ -12,6 +14,16 @@ const page = usePage<any>();
 const blockedReason = computed(() => page.props.auth?.affiliate?.status !== 'approved'
     ? 'Your affiliate account must be approved before you can withdraw.'
     : 'Add your payout details in Profile first.');
+
+const picked = ref<number[]>([]);
+const csvColumns = {
+    Requested: (r: any) => date(r.requested_at),
+    Amount: (r: any) => r.amount,
+    Method: (r: any) => r.method,
+    Transaction: (r: any) => r.transaction_id,
+    Status: (r: any) => r.status,
+    Notes: (r: any) => r.notes,
+};
 </script>
 
 <template>
@@ -25,10 +37,11 @@ const blockedReason = computed(() => page.props.auth?.affiliate?.status !== 'app
         <div class="lg:col-span-2 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
             <table v-if="payouts.data.length" class="w-full text-sm">
                 <thead class="bg-gray-50 text-left text-xs font-bold text-gray-500 uppercase">
-                    <tr><th class="p-3">Requested</th><th class="p-3 text-right">Amount</th><th class="p-3">Method</th><th class="p-3">Transaction</th><th class="p-3">Status</th></tr>
+                    <tr><th class="p-3 pr-0 w-8"><BulkCheck v-model="picked" :all="payouts.data.map((r) => r.id)" /></th><th class="p-3">Requested</th><th class="p-3 text-right">Amount</th><th class="p-3">Method</th><th class="p-3">Transaction</th><th class="p-3">Status</th></tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100">
                     <tr v-for="row in payouts.data" :key="row.id">
+                        <td class="p-3 pr-0"><BulkCheck v-model="picked" :id="row.id" /></td>
                         <td class="p-3">{{ date(row.requested_at) }}</td>
                         <td class="p-3 text-right font-semibold">{{ money(row.amount) }}</td>
                         <td class="p-3">{{ row.method ?? '—' }}</td>
@@ -44,4 +57,5 @@ const blockedReason = computed(() => page.props.auth?.affiliate?.status !== 'app
         </div>
     </div>
     <Pagination :links="payouts.links" />
+    <BulkBar v-model="picked" :rows="payouts.data" :csv="csvColumns" csv-name="payouts" />
 </template>

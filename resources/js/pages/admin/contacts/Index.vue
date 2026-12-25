@@ -3,12 +3,15 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
 import { Trash2, Eye, MessageSquare, Search, ChevronLeft, ChevronRight, MailOpen, Mail } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Trash2, Eye, MessageSquare, Search, ChevronLeft, ChevronRight, MailOpen, Mail },
+  components: { BulkBar, BulkCheck, Head, Trash2, Eye, MessageSquare, Search, ChevronLeft, ChevronRight, MailOpen, Mail },
   data() {
     return {
+      picked: [],
       messages: [],
       pagination: {},
       search: '',
@@ -20,6 +23,29 @@ export default {
       savingReply: false,
       types: { contact: 'Contact form', support: 'Support ticket', complaint: 'Complaint' },
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'read', label: 'Mark as read' },
+        { name: 'unread', label: 'Mark as unread' },
+        { name: 'resolve', label: 'Mark as resolved' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Delete the selected messages? This cannot be undone.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Date': r => this.formatDate(r.created_at),
+        'Type': r => this.types[r.type] || 'Contact form',
+        'Name': r => r.name,
+        'Email': r => r.email,
+        'Order': r => r.order?.order_number,
+        'Subject': r => r.subject,
+        'Message': r => r.message,
+        'Status': r => r.status,
+        'Reply': r => r.reply,
+      };
+    },
   },
   mounted() {
     this.fetchMessages();
@@ -152,6 +178,7 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="messages.map(r => r.id)" /></th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-20">Status</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-48">Sender</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Subject</th>
@@ -161,15 +188,16 @@ export default {
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="5" class="p-8 text-center text-gray-400">Loading messages...</td>
+            <td colspan="6" class="p-8 text-center text-gray-400">Loading messages...</td>
           </tr>
           <tr v-else-if="messages.length === 0">
-            <td colspan="5" class="p-12 text-center text-gray-400">
+            <td colspan="6" class="p-12 text-center text-gray-400">
               <MessageSquare :size="48" class="mx-auto text-gray-300 mb-2" />
               <p>No messages in your inbox.</p>
             </td>
           </tr>
           <tr v-else v-for="message in messages" :key="message.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition" :class="{ 'bg-teal-50/20 font-semibold': !message.is_read }">
+            <td class="pl-5 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="message.id" /></td>
             <td class="px-5 py-4">
               <button @click="toggleRead(message)" class="p-1 rounded-full transition" :class="message.is_read ? 'text-gray-400 hover:text-teal-600' : 'text-teal-600 hover:text-gray-400'" :title="message.is_read ? 'Mark as Unread' : 'Mark as Read'">
                 <component :is="message.is_read ? 'MailOpen' : 'Mail'" :size="18" />
@@ -305,4 +333,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="messages" url="/admin/contacts/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="messages" :pagination="pagination" @done="fetchMessages" />
 </template>

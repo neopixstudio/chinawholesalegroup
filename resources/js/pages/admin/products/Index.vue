@@ -3,13 +3,15 @@ import { Head, Link } from '@inertiajs/vue3';
 import { Package, Plus, Search, Edit, Trash2, Upload, Download, X, FileSpreadsheet, Loader2, AlertTriangle, RotateCw, CloudDownload, Undo2, ExternalLink, Copy } from '@lucide/vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 const blankFilters = () => ({ search: '', category_id: '', sub_category_id: '', status: '', stock: '', brand_id: '', tag_id: '', price_min: '', price_max: '' });
 
 export default {
   layout: AdminLayout,
   components: {
-    Head, Link,
+    BulkBar, BulkCheck, Head, Link,
     Package, Plus, Search, Edit, Trash2, Upload, Download, X, FileSpreadsheet, Loader2, AlertTriangle, RotateCw, CloudDownload, Undo2, ExternalLink, Copy
   },
   props: {
@@ -18,6 +20,7 @@ export default {
   },
   data() {
     return {
+      picked: [],
       products: { data: [] },
       isLoading: true,
       currentUrl: '/admin/products',
@@ -44,6 +47,25 @@ export default {
     }
   },
   computed: {
+    bulkActions() {
+      return this.trash ? [{ name: 'restore', label: 'Restore' }] : [
+        { name: 'activate', label: 'Activate', confirm: 'They will be visible in the store.' },
+        { name: 'deactivate', label: 'Deactivate', confirm: 'They will be hidden from the store.' },
+        { name: 'draft', label: 'Move to drafts', confirm: 'They will be hidden from the store.' },
+        { name: 'trash', label: 'Move to Trash', danger: true, confirm: `They will be hidden from the store, and you can restore them for ${this.trashDays} days.` },
+      ];
+    },
+    csvColumns() {
+      return {
+        'ID': r => r.id,
+        'Product': r => r.title,
+        'Category': r => r.category?.name,
+        'Subcategory': r => r.sub_category?.name,
+        'Price': r => r.base_price,
+        'Stock': r => this.stockOf(r),
+        'Status': r => (r.is_active ? 'Active' : r.is_draft ? 'Draft' : 'Inactive'),
+      };
+    },
     filtering() {
       return Object.values(this.filters).some(value => value !== '');
     },
@@ -226,6 +248,11 @@ export default {
       const prev = this.products.prev_page_url;
       this.fetchProducts(onlyOneLeft && prev ? prev : this.currentUrl);
     },
+    loadPage(page) {
+      const url = new URL(this.currentUrl, window.location.origin);
+      url.searchParams.set('page', page);
+      this.fetchProducts(url.pathname + url.search);
+    },
     trashNote(product) {
       if (product.has_orders) return 'Kept for order history';
       const days = Math.ceil((new Date(product.deleted_at).getTime() + this.trashDays * 86400000 - Date.now()) / 86400000);
@@ -364,6 +391,7 @@ export default {
         <table class="w-full text-left text-sm">
           <thead class="bg-gray-50 border-b border-gray-100 text-gray-500 uppercase text-xs font-semibold">
             <tr>
+              <th class="pl-6 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="products.data.map(r => r.id)" /></th>
               <th class="px-6 py-4">Product</th>
               <th class="px-6 py-4">Category</th>
               <th class="px-6 py-4">Price</th>
@@ -374,7 +402,7 @@ export default {
           </thead>
           <tbody class="divide-y divide-gray-100">
             <tr v-if="isLoading">
-              <td colspan="6" class="px-6 py-8 text-center text-gray-400">
+              <td colspan="7" class="px-6 py-8 text-center text-gray-400">
                 <div class="animate-pulse flex flex-col items-center">
                   <div class="w-8 h-8 bg-gray-200 rounded-full mb-2"></div>
                   <div class="h-4 bg-gray-200 rounded w-32"></div>
@@ -382,12 +410,13 @@ export default {
               </td>
             </tr>
             <tr v-else-if="products.data.length === 0">
-              <td colspan="6" class="px-6 py-8 text-center text-gray-400">
+              <td colspan="7" class="px-6 py-8 text-center text-gray-400">
                 <Package class="mx-auto mb-2 opacity-50" :size="32" />
                 {{ filtering ? 'No products match these filters.' : trash ? 'Trash is empty.' : 'No products found.' }}
               </td>
             </tr>
             <tr v-else v-for="product in products.data" :key="product.id" class="hover:bg-gray-50 transition">
+              <td class="pl-6 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="product.id" /></td>
               <td class="px-6 py-4">
                 <div class="flex items-center gap-3">
                   <img v-if="thumb(product)" :src="thumb(product)" :alt="product.title" class="w-10 h-10 rounded object-cover bg-gray-100 shrink-0" loading="lazy" />
@@ -666,5 +695,7 @@ export default {
         </div>
       </div>
     </div>
+
+    <BulkBar v-model="picked" :rows="products.data" url="/admin/products/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="products" :pagination="products" @done="loadPage" />
   </div>
 </template>

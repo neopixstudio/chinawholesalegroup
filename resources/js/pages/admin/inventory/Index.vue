@@ -4,10 +4,12 @@ import CellValue from '@/components/admin/resource/CellValue.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { Search, SlidersHorizontal, ChevronLeft, ChevronRight, Boxes } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Link, CellValue, Search, SlidersHorizontal, ChevronLeft, ChevronRight, Boxes },
+  components: { BulkBar, BulkCheck, Head, Link, CellValue, Search, SlidersHorizontal, ChevronLeft, ChevronRight, Boxes },
   props: {
     warehouses: Array,
     categories: Array,
@@ -19,6 +21,7 @@ export default {
     const query = new URLSearchParams(window.location.search);
 
     return {
+      picked: [],
       items: [],
       pagination: null,
       isLoading: true,
@@ -35,6 +38,24 @@ export default {
       saving: false,
       toast: null,
     };
+  },
+  computed: {
+    bulkActions() {
+      return [{ name: 'adjust', label: 'Adjust stock…', run: this.openBulkAdjust }];
+    },
+    csvColumns() {
+      return {
+        'Product': r => r.product,
+        'Variant': r => r.variant,
+        'SKU': r => r.sku,
+        'Category': r => r.category,
+        ...Object.fromEntries(this.warehouses.map(w => [w.name, r => r.warehouses[w.id]])),
+        'Total': r => r.total,
+        'Unit cost': r => r.cost,
+        'Value': r => r.value,
+        'Status': r => r.status,
+      };
+    },
   },
   mounted() {
     this.fetch();
@@ -68,8 +89,13 @@ export default {
     },
     openAdjust(item) {
       this.adjusting = item;
-      this.adjustForm = { item: item.key, warehouse_id: this.warehouses[0]?.id, quantity: '', reason: 'count_correction', notes: '' };
+      this.adjustForm = { items: [item.key], warehouse_id: this.warehouses[0]?.id, quantity: '', reason: 'count_correction', notes: '' };
       this.errors = {};
+    },
+    /** The same change for every ticked item, saved as one adjustment. */
+    openBulkAdjust(keys) {
+      this.openAdjust({ key: null, product: `${keys.length} selected items`, variant: 'the change applies to each one', warehouses: null });
+      this.adjustForm.items = keys;
     },
     async submitAdjust() {
       this.saving = true;
@@ -77,6 +103,7 @@ export default {
       try {
         const res = await axios.post('/admin/inventory/adjust', this.adjustForm);
         this.adjusting = null;
+        this.picked = [];
         this.toast = res.data.message;
         setTimeout(() => { this.toast = null; }, 3000);
         this.fetch();
@@ -135,6 +162,7 @@ export default {
       <table class="w-full text-sm">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100 text-gray-600 text-left">
+            <th class="pl-5 pr-1 py-3 w-10"><BulkCheck v-model="picked" :all="items.map(r => r.key)" /></th>
             <th class="px-5 py-3 font-semibold">Product</th>
             <th class="px-5 py-3 font-semibold">SKU</th>
             <th v-for="w in warehouses" :key="w.id" class="px-4 py-3 font-semibold text-right whitespace-nowrap" :title="w.name">{{ w.code }}</th>
@@ -146,9 +174,10 @@ export default {
           </tr>
         </thead>
         <tbody>
-          <tr v-if="isLoading && !items.length"><td :colspan="warehouses.length + 7" class="p-8 text-center text-gray-400">Loading…</td></tr>
-          <tr v-else-if="!items.length"><td :colspan="warehouses.length + 7" class="p-12 text-center text-gray-400"><Boxes :size="44" class="mx-auto text-gray-300 mb-2" />No products found.</td></tr>
+          <tr v-if="isLoading && !items.length"><td :colspan="warehouses.length + 8" class="p-8 text-center text-gray-400">Loading…</td></tr>
+          <tr v-else-if="!items.length"><td :colspan="warehouses.length + 8" class="p-12 text-center text-gray-400"><Boxes :size="44" class="mx-auto text-gray-300 mb-2" />No products found.</td></tr>
           <tr v-for="item in items" :key="item.key" class="border-b border-gray-50 hover:bg-gray-50/50">
+            <td class="pl-5 pr-1 py-3" @click.stop><BulkCheck v-model="picked" :id="item.key" /></td>
             <td class="px-5 py-3">
               <Link :href="`/admin/products/${item.slug}/edit`" class="font-medium text-gray-900 hover:text-teal-600">{{ item.product }}</Link>
               <div class="text-xs text-gray-400">{{ item.variant || item.category }}</div>
@@ -189,7 +218,7 @@ export default {
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Warehouse</label>
           <select v-model="adjustForm.warehouse_id" class="w-full h-10 px-3 rounded-lg border border-gray-200 text-sm bg-white">
-            <option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.name }} (now {{ adjusting.warehouses[w.id] }})</option>
+            <option v-for="w in warehouses" :key="w.id" :value="w.id">{{ w.name }}{{ adjusting.warehouses ? ` (now ${adjusting.warehouses[w.id]})` : '' }}</option>
           </select>
         </div>
         <div>
@@ -219,4 +248,6 @@ export default {
   </div>
 
   <div v-if="toast" class="fixed top-20 right-6 z-[60] px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white bg-gray-900">{{ toast }}</div>
+
+  <BulkBar v-model="picked" :rows="items" row-key="key"  :actions="bulkActions" :csv="csvColumns" csv-name="stock" :pagination="pagination" @done="goTo" />
 </template>

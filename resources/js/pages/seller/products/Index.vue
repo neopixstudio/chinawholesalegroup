@@ -2,6 +2,8 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Plus, Pencil, Trash2 } from '@lucide/vue';
 import { reactive, ref } from 'vue';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import EmptyState from '@/components/panel/EmptyState.vue';
 import PageHeader from '@/components/panel/PageHeader.vue';
 import Pagination from '@/components/panel/Pagination.vue';
@@ -20,6 +22,17 @@ const saveStock = (row: Row) => router.patch(`/seller/products/${row.id}/stock`,
     preserveScroll: true, onSuccess: () => (editingStock.value = null),
 });
 const remove = (row: Row) => confirm(`Remove "${row.title}" from your products?`) && router.delete(`/seller/products/${row.id}`, { preserveScroll: true });
+
+const picked = ref<number[]>([]);
+const reload = (page: number) => router.reload({ data: { page }, only: ['products'] });
+const bulkActions = [{ name: 'delete', label: 'Remove', danger: true, confirm: 'Remove these products from your store?' }];
+const csvColumns = {
+    Product: (r: Row) => r.title,
+    Price: (r: Row) => r.base_price,
+    Stock: (r: Row) => r.stock,
+    Sold: (r: Row) => r.sold,
+    Status: (r: Row) => props.statuses[r.review_status] ?? r.review_status,
+};
 </script>
 
 <template>
@@ -39,10 +52,11 @@ const remove = (row: Row) => confirm(`Remove "${row.title}" from your products?`
     <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
         <table v-if="products.data.length" class="w-full text-sm">
             <thead class="bg-gray-50 text-left text-xs font-bold text-gray-500 uppercase">
-                <tr><th class="p-3">Product</th><th class="p-3">Price</th><th class="p-3">Stock</th><th class="p-3">Sold</th><th class="p-3">Status</th><th class="p-3"></th></tr>
+                <tr><th class="p-3 pr-0 w-8"><BulkCheck v-model="picked" :all="products.data.map((r) => r.id)" /></th><th class="p-3">Product</th><th class="p-3">Price</th><th class="p-3">Stock</th><th class="p-3">Sold</th><th class="p-3">Status</th><th class="p-3"></th></tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
                 <tr v-for="row in products.data" :key="row.id">
+                    <td class="p-3 pr-0"><BulkCheck v-model="picked" :id="row.id" /></td>
                     <td class="p-3">
                         <div class="flex items-center gap-3">
                             <img v-if="row.image" :src="row.image" alt="" class="w-12 h-12 rounded-lg object-cover border border-gray-100" />
@@ -74,4 +88,5 @@ const remove = (row: Row) => confirm(`Remove "${row.title}" from your products?`
         <EmptyState v-else title="No products yet" text="Add your first product. An admin reviews it before it appears in the shop." />
     </div>
     <Pagination :links="products.links" />
+    <BulkBar v-model="picked" :rows="products.data" url="/seller/products/bulk" :actions="bulkActions" :pagination="products" @done="reload" :csv="csvColumns" csv-name="products" />
 </template>

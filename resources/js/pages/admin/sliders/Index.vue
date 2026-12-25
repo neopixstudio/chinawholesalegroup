@@ -3,12 +3,14 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head, useForm, router } from '@inertiajs/vue3';
 import { Trash2, Edit2, Plus, Image as ImageIcon } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import ImageInput from '@/components/admin/media/ImageInput.vue';
 
 export default {
   layout: AdminLayout,
   components: {
-    Head,
+    BulkBar, BulkCheck, Head,
     Trash2,
     Edit2,
     Plus,
@@ -17,6 +19,7 @@ export default {
   },
   data() {
     return {
+      picked: [],
       sliders: [],
       isLoading: true,
       isEditing: false,
@@ -33,6 +36,24 @@ export default {
       }),
       originalImage: null
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'activate', label: 'Activate' },
+        { name: 'deactivate', label: 'Deactivate' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Delete the selected sliders? This cannot be undone.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Order': r => r.order,
+        'Title': r => r.title,
+        'Subtitle': r => r.subtitle,
+        'Link': r => r.link_url,
+        'Active': r => (r.is_active ? 'Yes' : 'No'),
+      };
+    },
   },
   mounted() {
     this.fetchSliders();
@@ -125,6 +146,7 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="sliders.map(r => r.id)" /></th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-20">Order</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-32">Image</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Title</th>
@@ -134,15 +156,16 @@ export default {
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="5" class="p-8 text-center text-gray-400">Loading sliders...</td>
+            <td colspan="6" class="p-8 text-center text-gray-400">Loading sliders...</td>
           </tr>
           <tr v-else-if="sliders.length === 0">
-            <td colspan="5" class="p-8 text-center text-gray-400">
+            <td colspan="6" class="p-8 text-center text-gray-400">
               <ImageIcon :size="48" class="mx-auto text-gray-300 mb-2" />
               <p>No sliders added yet.</p>
             </td>
           </tr>
           <tr v-else v-for="slider in sliders" :key="slider.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition">
+            <td class="pl-5 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="slider.id" /></td>
             <td class="px-5 py-4 font-medium text-gray-800">{{ slider.order }}</td>
             <td class="px-5 py-4">
               <div class="w-20 h-12 bg-gray-100 rounded-md overflow-hidden relative">
@@ -232,4 +255,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="sliders" url="/admin/sliders/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="sliders" @done="fetchSliders" />
 </template>

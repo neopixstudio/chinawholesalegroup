@@ -3,10 +3,12 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head, useForm, router, Link } from '@inertiajs/vue3';
 import { Plus, Search, Trash2, ChevronLeft, ChevronRight, Bell, Tag, Package, AlertCircle, Info, ArrowRight, ShieldAlert, Send } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Plus, Search, Trash2, ChevronLeft, ChevronRight, Bell, Tag, Package, AlertCircle, Info, ArrowRight, ShieldAlert, Send, Link },
+  components: { BulkBar, BulkCheck, Head, Plus, Search, Trash2, ChevronLeft, ChevronRight, Bell, Tag, Package, AlertCircle, Info, ArrowRight, ShieldAlert, Send, Link },
   props: {
     users: {
       type: Array,
@@ -19,6 +21,7 @@ export default {
   },
   data() {
     return {
+      picked: [],
       activeTab: 'admin_alerts', // 'admin_alerts' | 'broadcasts'
       adminAlerts: this.initialAdminAlerts || [],
       notifications: [],
@@ -36,6 +39,21 @@ export default {
         bg: 'bg-teal-50'
       })
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'They will be removed from the inboxes of the users who received them.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Sent': r => this.formatDate(r.created_at),
+        'Recipient': r => r.user?.name || 'All users',
+        'Title': r => r.title,
+        'Message': r => r.message,
+      };
+    },
   },
   mounted() {
     this.fetchNotifications();
@@ -240,6 +258,7 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="notifications.map(r => r.id)" /></th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-16">Icon</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-48">Recipient</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Alert Title &amp; Details</th>
@@ -249,16 +268,17 @@ export default {
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="5" class="p-8 text-center text-gray-400">Loading broadcasts history...</td>
+            <td colspan="6" class="p-8 text-center text-gray-400">Loading broadcasts history...</td>
           </tr>
           <tr v-else-if="notifications.length === 0">
-            <td colspan="5" class="p-12 text-center text-gray-400">
+            <td colspan="6" class="p-12 text-center text-gray-400">
               <Bell :size="48" class="mx-auto text-gray-300 mb-2" />
               <p>No customer broadcast history found.</p>
               <button @click="openCreateModal" class="mt-3 text-xs text-teal-600 font-semibold hover:underline">Send your first broadcast</button>
             </td>
           </tr>
           <tr v-else v-for="notif in notifications" :key="notif.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition">
+            <td class="pl-5 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="notif.id" /></td>
             <td class="px-5 py-4">
               <div :class="['w-9 h-9 rounded-full flex items-center justify-center border border-white/50 shadow-sm', notif.bg, notif.color]">
                 <Package v-if="notif.icon === 'Package'" :size="16" />
@@ -400,4 +420,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-if="activeTab === 'broadcasts'" v-model="picked" :rows="notifications" url="/admin/notifications/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="notifications" :pagination="pagination" @done="fetchNotifications" />
 </template>

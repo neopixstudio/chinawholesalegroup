@@ -6,10 +6,12 @@ import DuplicateOrderWarning from '@/components/admin/DuplicateOrderWarning.vue'
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import { Trash2, Eye, ShoppingCart, Search, ChevronLeft, ChevronRight, Check, Plus } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Link, OrderTabs, CustomerRtoBadge, DuplicateOrderWarning, Trash2, Eye, ShoppingCart, Search, ChevronLeft, ChevronRight, Check, Plus },
+  components: { BulkBar, BulkCheck, Head, Link, OrderTabs, CustomerRtoBadge, DuplicateOrderWarning, Trash2, Eye, ShoppingCart, Search, ChevronLeft, ChevronRight, Check, Plus },
   props: {
     statuses: Object,
     shippingMethods: Object,
@@ -22,6 +24,7 @@ export default {
   },
   data() {
     return {
+      picked: [],
       orders: [],
       pagination: {},
       search: '',
@@ -36,6 +39,29 @@ export default {
         shipping_method: ''
       })
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'status', label: 'Set status', options: this.statuses, confirm: 'Cancelling or marking as RTO returns the goods to stock and reverses the sale.' },
+        { name: 'payment_status', label: 'Set payment status', options: { unpaid: 'Unpaid', partially_paid: 'Partially paid', paid: 'Paid' }, confirm: 'This records the money as received or refunded in your accounts.' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Only cancelled or returned (RTO), unpaid orders can be deleted; others are skipped. This cannot be undone.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Order': r => r.order_number,
+        'Date': r => this.formatDate(r.created_at),
+        'Customer': r => r.customer_name,
+        'Email': r => r.customer_email,
+        'Phone': r => r.customer_phone,
+        'Shipping': r => r.shipping_label,
+        'Tracking number': r => r.tracking_number,
+        'Total': r => r.total_price,
+        'Status': r => r.status_label,
+        'Payment': r => r.payment_status,
+      };
+    },
   },
   mounted() {
     this.fetchOrders();
@@ -183,6 +209,7 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="orders.map(r => r.id)" /></th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-36">Order #</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Customer</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Shipment</th>
@@ -194,15 +221,16 @@ export default {
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="7" class="p-8 text-center text-gray-400">Loading orders...</td>
+            <td colspan="8" class="p-8 text-center text-gray-400">Loading orders...</td>
           </tr>
           <tr v-else-if="orders.length === 0">
-            <td colspan="7" class="p-12 text-center text-gray-400">
+            <td colspan="8" class="p-12 text-center text-gray-400">
               <ShoppingCart :size="48" class="mx-auto text-gray-300 mb-2" />
               <p>No orders found.</p>
             </td>
           </tr>
           <tr v-else v-for="order in orders" :key="order.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition">
+            <td class="pl-5 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="order.id" /></td>
             <td class="px-5 py-4">
               <div class="font-bold text-gray-900 text-sm">{{ order.order_number }}</div>
               <div class="text-[10px] text-gray-400 mt-0.5">{{ formatDate(order.created_at) }}</div>
@@ -408,4 +436,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="orders" url="/admin/orders/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="orders" :pagination="pagination" @done="fetchOrders" />
 </template>

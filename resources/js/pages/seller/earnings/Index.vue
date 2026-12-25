@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import EmptyState from '@/components/panel/EmptyState.vue';
 import PageHeader from '@/components/panel/PageHeader.vue';
 import Pagination from '@/components/panel/Pagination.vue';
@@ -10,6 +12,18 @@ import { badgeClass, date, money } from '@/components/panel/format';
 const props = defineProps<{ balance: any; rate: number; earnings: { data: any[]; links: any[] }; filters: { status?: string } }>();
 const status = ref(props.filters.status ?? '');
 const apply = () => router.get('/seller/earnings', status.value ? { status: status.value } : {}, { preserveState: true, replace: true });
+
+const picked = ref<number[]>([]);
+const csvColumns = {
+    Order: (r: any) => r.order_number,
+    Date: (r: any) => date(r.ordered_at),
+    Product: (r: any) => r.product_title,
+    Quantity: (r: any) => r.quantity,
+    Sale: (r: any) => r.gross,
+    Commission: (r: any) => r.commission,
+    'You earn': (r: any) => r.net,
+    Status: (r: any) => r.status,
+};
 </script>
 
 <template>
@@ -33,10 +47,11 @@ const apply = () => router.get('/seller/earnings', status.value ? { status: stat
     <div class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
         <table v-if="earnings.data.length" class="w-full text-sm">
             <thead class="bg-gray-50 text-left text-xs font-bold text-gray-500 uppercase">
-                <tr><th class="p-3">Order</th><th class="p-3">Product</th><th class="p-3 text-right">Sale</th><th class="p-3 text-right">Commission</th><th class="p-3 text-right">You earn</th><th class="p-3">Status</th></tr>
+                <tr><th class="p-3 pr-0 w-8"><BulkCheck v-model="picked" :all="earnings.data.map((r) => r.id)" /></th><th class="p-3">Order</th><th class="p-3">Product</th><th class="p-3 text-right">Sale</th><th class="p-3 text-right">Commission</th><th class="p-3 text-right">You earn</th><th class="p-3">Status</th></tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
                 <tr v-for="row in earnings.data" :key="row.id">
+                    <td class="p-3 pr-0"><BulkCheck v-model="picked" :id="row.id" /></td>
                     <td class="p-3"><div class="font-semibold">{{ row.order_number }}</div><div class="text-xs text-gray-500">{{ date(row.ordered_at) }}</div></td>
                     <td class="p-3">{{ row.product_title }} × {{ row.quantity }}</td>
                     <td class="p-3 text-right">{{ money(row.gross) }}</td>
@@ -52,4 +67,5 @@ const apply = () => router.get('/seller/earnings', status.value ? { status: stat
         <EmptyState v-else title="No earnings yet" />
     </div>
     <Pagination :links="earnings.links" />
+    <BulkBar v-model="picked" :rows="earnings.data" :csv="csvColumns" csv-name="earnings" />
 </template>

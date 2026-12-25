@@ -1,6 +1,8 @@
 <script>
 import { Head, Link } from '@inertiajs/vue3';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import RichTextEditor from '@/components/admin/resource/RichTextEditor.vue';
 import ImageInput from '@/components/admin/media/ImageInput.vue';
 import {
@@ -17,7 +19,7 @@ const TYPES = [
 
 export default {
   components: {
-    Head, Link, RichTextEditor, ImageInput, Search, X, CheckCircle2, AlertCircle, XCircle, ExternalLink, Globe,
+    BulkBar, BulkCheck, Head, Link, RichTextEditor, ImageInput, Search, X, CheckCircle2, AlertCircle, XCircle, ExternalLink, Globe,
     Package, FolderTree, FileText, Store, Settings2, ArrowRightLeft, FileWarning, Loader2,
   },
   props: {
@@ -31,6 +33,7 @@ export default {
       search: '',
       filter: '',
       rows: [],
+      picked: [],
       meta: { current_page: 1, last_page: 1, total: 0 },
       loading: false,
       editing: null, // row being edited
@@ -43,6 +46,23 @@ export default {
     };
   },
   computed: {
+    bulkActions() {
+      return [
+        { name: 'noindex', label: 'Hide from search engines (noindex)', confirm: 'Google and other search engines will drop these pages from their results.' },
+        { name: 'index', label: 'Show to search engines' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Name': r => r.name,
+        'Address': r => r.url,
+        'Title': r => r.seo.meta_title || r.fallback.title,
+        'Description': r => r.seo.meta_description || r.fallback.description,
+        'Focus keyword': r => r.seo.focus_keyword,
+        'Noindex': r => (r.seo.noindex ? 'Yes' : 'No'),
+        'Score': r => this.rowScore(r),
+      };
+    },
     failedChecks() {
       return (this.summary.checks || []).filter((c) => !c.ok);
     },
@@ -89,6 +109,7 @@ export default {
     },
     setType(t) {
       this.type = t;
+      this.picked = []; // ids repeat between types
       this.filter = '';
       this.load();
     },
@@ -292,6 +313,7 @@ export default {
         <table class="w-full text-sm">
           <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
             <tr>
+              <th class="pl-4 pr-1 py-3 w-10 text-left"><BulkCheck v-model="picked" :all="rows.map(r => r.id)" /></th>
               <th class="px-4 py-3 text-left">Name</th>
               <th class="px-4 py-3 text-left">Google preview</th>
               <th class="px-4 py-3 text-center">Score</th>
@@ -299,9 +321,10 @@ export default {
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
-            <tr v-if="loading"><td colspan="4" class="px-4 py-10 text-center text-gray-400"><Loader2 class="animate-spin inline" :size="20" /></td></tr>
-            <tr v-else-if="!rows.length"><td colspan="4" class="px-4 py-10 text-center text-gray-400">Nothing found.</td></tr>
+            <tr v-if="loading"><td colspan="5" class="px-4 py-10 text-center text-gray-400"><Loader2 class="animate-spin inline" :size="20" /></td></tr>
+            <tr v-else-if="!rows.length"><td colspan="5" class="px-4 py-10 text-center text-gray-400">Nothing found.</td></tr>
             <tr v-else v-for="row in rows" :key="row.id" class="hover:bg-gray-50 cursor-pointer" @click="edit(row)">
+              <td class="pl-4 pr-1 py-3 align-top" @click.stop><BulkCheck v-model="picked" :id="row.id" /></td>
               <td class="px-4 py-3 align-top">
                 <div class="flex items-center gap-3">
                   <img v-if="row.image" :src="row.image" class="w-9 h-9 rounded object-cover bg-gray-100" alt="" />
@@ -458,4 +481,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="rows" :url="`/admin/seo/manager/${type}/bulk`" :actions="bulkActions" :csv="csvColumns" :csv-name="`seo-${type}`" :pagination="meta" @done="load" />
 </template>

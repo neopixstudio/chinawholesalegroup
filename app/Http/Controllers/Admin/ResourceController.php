@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Admin\Resource;
 use App\Admin\ResourceRegistry;
 use App\Http\Controllers\Controller;
@@ -17,6 +18,8 @@ use Inertia\Inertia;
  */
 class ResourceController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         $resource = $this->resource($request);
@@ -93,6 +96,27 @@ class ResourceController extends Controller
         abort_unless(in_array($action, $resource->actionsFor($model)), 404);
 
         return response()->json(['message' => $resource->runAction($action, $model)]);
+    }
+
+    /** Deletes the ticked rows or runs a row action on them, wherever that is allowed for the record. */
+    public function bulk(Request $request)
+    {
+        $resource = $this->resource($request);
+
+        $actions = $resource::$canDelete
+            ? ['delete' => ['deleted', fn (Model $model) => $resource->deletable($model) ? $model->delete() : 'Cannot be deleted.']]
+            : [];
+        foreach ($resource->actions() as $name => $action) {
+            $actions[$name] = ['done ('.$action[0].')', function (Model $model) use ($resource, $name, $action) {
+                if (! in_array($name, $resource->actionsFor($model), true)) {
+                    return "\"{$action[0]}\" does not apply.";
+                }
+                $resource->runAction($name, $model);
+            }];
+        }
+        abort_unless($actions, 403);
+
+        return $this->runBulk($request, fn ($ids) => $resource->query()->findMany($ids), $actions, strtolower($resource::$singular), strtolower($resource::$title));
     }
 
     /** The resource URI is attached to each route as a default (see routes/web.php). */

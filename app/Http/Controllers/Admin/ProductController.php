@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Admin\Concerns\SavesProducts;
 use App\Http\Controllers\Controller;
 use App\Models\Brand;
@@ -34,6 +35,8 @@ use App\Support\MediaInput;
 
 class ProductController extends Controller
 {
+    use RunsBulkActions;
+
     use SavesProducts;
 
     /** Form keys that fill pivot tables rather than product columns. */
@@ -390,4 +393,21 @@ class ProductController extends Controller
      */
 
     /** Brings total stock to $target with an adjustment in the default warehouse. */
+
+    /** Bulk action on the products ticked in the list or in Trash. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => Product::withTrashed()->findMany($ids), [
+            'activate' => ['activated', fn (Product $product) => match (true) {
+                $product->trashed() => 'Restore it from Trash first.',
+                // A seller's product goes live through its review.
+                in_array($product->review_status, ['pending', 'rejected'], true) => 'Seller products must be approved first.',
+                default => $product->update(['is_active' => true]),
+            }],
+            'deactivate' => ['deactivated', fn (Product $product) => $product->update(['is_active' => false, 'is_draft' => false])],
+            'draft' => ['moved to drafts', fn (Product $product) => $product->update(['is_draft' => true])],
+            'trash' => ['moved to Trash', fn (Product $product) => $product->trashed() ?: $product->delete()],
+            'restore' => ['restored', fn (Product $product) => $product->restore()],
+        ], 'product');
+    }
 }

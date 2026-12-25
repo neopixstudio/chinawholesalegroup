@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\CartItem;
 use App\Models\User;
@@ -10,6 +11,8 @@ use Inertia\Inertia;
 
 class CustomerCartController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         if (!$request->ajax() || $request->header('X-Inertia')) {
@@ -67,5 +70,15 @@ class CustomerCartController extends Controller
         $item->delete();
 
         return response()->json(['message' => 'Item removed from cart.']);
+    }
+
+    /** Bulk action on the carts ticked in the list. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => User::findMany($ids), [
+            'clear' => ['emptied', function (User $user) {
+                $user->cartItems()->delete();
+            }],
+        ], 'cart');
     }
 }

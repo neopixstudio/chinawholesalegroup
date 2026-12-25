@@ -215,29 +215,36 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('products/{product}/retry-images', [ProductImportController::class, 'retryImages'])->name('products.retry-images');
         Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate');
         Route::post('products/{id}/restore', [ProductController::class, 'restore'])->whereNumber('id')->name('products.restore');
+        Route::post('products/bulk', [ProductController::class, 'bulk'])->name('products.bulk');
         Route::resource('products', ProductController::class);
 
         // Inventory
         Route::get('inventory', [InventoryController::class, 'index'])->name('inventory.index');
         Route::post('inventory/adjust', [InventoryController::class, 'adjust'])->name('inventory.adjust');
         Route::get('warehouses/stock', [InventoryController::class, 'warehouse'])->name('warehouses.stock');
+        Route::post('warehouses/{warehouse}/stock/bulk', [InventoryController::class, 'bulkWarehouseStock'])->whereNumber('warehouse')->name('warehouses.stock.bulk');
         Route::post('warehouses/{warehouse}/stock', [InventoryController::class, 'updateWarehouseStock'])->whereNumber('warehouse')->name('warehouses.stock.update');
 
         // Sliders
+        Route::post('sliders/bulk', [SliderController::class, 'bulk'])->name('sliders.bulk');
         Route::resource('sliders', SliderController::class)->except(['create', 'edit', 'show']);
 
         // Video Carousel
+        Route::post('videos/bulk', [VideoCarouselController::class, 'bulk'])->name('videos.bulk');
         Route::resource('videos', VideoCarouselController::class)->except(['create', 'edit', 'show']);
 
         // Partners
+        Route::post('partners/bulk', [PartnerController::class, 'bulk'])->name('partners.bulk');
         Route::resource('partners', PartnerController::class)->except(['create', 'edit', 'show']);
 
         // Customers
         Route::put('customers/{customer}/cart-reminders', [CustomerController::class, 'cartReminders'])->name('customers.cart-reminders');
         Route::put('customers/{customer}/blocked', [CustomerController::class, 'block'])->name('customers.block');
+        Route::post('customers/bulk', [CustomerController::class, 'bulk'])->name('customers.bulk');
         Route::resource('customers', CustomerController::class)->only(['index', 'destroy']);
 
         // Sellers
+        Route::post('sellers/bulk', [AdminSellerController::class, 'bulk'])->name('sellers.bulk');
         Route::resource('sellers', AdminSellerController::class)->except(['create', 'edit', 'show']);
         Route::get('marketplace/settings', [\App\Http\Controllers\Admin\MarketplaceSettingController::class, 'index'])->name('marketplace.settings');
         Route::post('marketplace/settings', [\App\Http\Controllers\Admin\MarketplaceSettingController::class, 'update'])->name('marketplace.settings.update');
@@ -253,9 +260,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('orders/create/quote', [ManualOrderController::class, 'quote'])->name('orders.create.quote');
         Route::get('orders/create', [ManualOrderController::class, 'create'])->name('orders.create');
         Route::post('orders', [ManualOrderController::class, 'store'])->name('orders.store');
+        Route::post('orders/bulk', [OrderController::class, 'bulk'])->name('orders.bulk');
         Route::resource('orders', OrderController::class)->only(['index', 'update', 'destroy']);
 
         // Contact Messages
+        Route::post('contacts/bulk', [AdminContactController::class, 'bulk'])->name('contacts.bulk');
         Route::resource('contacts', AdminContactController::class)->only(['index', 'update', 'destroy']);
         Route::post('contacts/{contact}/reply', [AdminContactController::class, 'reply'])->name('contacts.reply');
         Route::get('chats', [AdminChatController::class, 'index'])->name('chats.index');
@@ -263,6 +272,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('chats/{user}', [AdminChatController::class, 'reply'])->name('chats.reply');
 
         // Notifications
+        Route::post('notifications/bulk', [AdminNotificationController::class, 'bulk'])->name('notifications.bulk');
         Route::resource('notifications', AdminNotificationController::class)->only(['index', 'store', 'destroy']);
 
         // Company profile & currency tools
@@ -301,6 +311,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('tracking', [TrackingSettingController::class, 'index'])->name('tracking');
             Route::post('tracking', [TrackingSettingController::class, 'update'])->name('tracking.update');
             Route::get('manager', [SeoManagerController::class, 'index'])->name('manager');
+            Route::post('manager/{type}/bulk', [SeoManagerController::class, 'bulk'])->whereIn('type', ['products', 'categories', 'pages', 'stores'])->name('manager.bulk');
             Route::post('manager/{type}/{id}', [SeoManagerController::class, 'update'])->whereIn('type', ['products', 'categories', 'pages', 'stores'])->whereNumber('id')->name('manager.update');
         });
 
@@ -319,6 +330,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('settings', [SettingController::class, 'update'])->name('settings.update');
 
         // Staff & Role Management
+        Route::post('staff/bulk', [StaffController::class, 'bulk'])->name('staff.bulk')->middleware('admin.can:staff');
         Route::resource('staff', StaffController::class)->except(['create', 'show', 'edit'])->middleware('admin.can:staff');
 
         // Reports & invoices
@@ -332,11 +344,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('invoices/{order}', [InvoiceController::class, 'show'])->name('invoices.show');
 
         // Product prices
+        Route::post('product-prices/bulk', [ProductPriceController::class, 'bulk'])->name('product-prices.bulk');
         Route::get('product-prices', [ProductPriceController::class, 'index'])->name('product-prices.index');
         Route::patch('product-prices/product/{product:id}', [ProductPriceController::class, 'updateProduct'])->name('product-prices.product');
         Route::patch('product-prices/variant/{variant}', [ProductPriceController::class, 'updateVariant'])->name('product-prices.variant');
 
         // Customer carts
+        Route::post('customer-carts/bulk', [CustomerCartController::class, 'bulk'])->name('customer-carts.bulk');
         Route::get('customer-carts', [CustomerCartController::class, 'index'])->name('customer-carts.index');
         Route::delete('customer-carts/{user}', [CustomerCartController::class, 'destroy'])->name('customer-carts.destroy');
         Route::delete('customer-carts/items/{item}', [CustomerCartController::class, 'destroyItem'])->name('customer-carts.items.destroy');
@@ -362,6 +376,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::controller(ResourceController::class)->group(function () use ($uri, $name) {
                 Route::get($uri, 'index')->defaults('resource', $uri)->name("{$name}.index");
                 Route::post($uri, 'store')->defaults('resource', $uri)->name("{$name}.store");
+                Route::post("{$uri}/bulk", 'bulk')->defaults('resource', $uri)->name("{$name}.bulk");
                 Route::post("{$uri}/{id}", 'update')->defaults('resource', $uri)->whereNumber('id')->name("{$name}.update");
                 Route::delete("{$uri}/{id}", 'destroy')->defaults('resource', $uri)->whereNumber('id')->name("{$name}.destroy");
                 Route::post("{$uri}/{id}/actions/{action}", 'action')->defaults('resource', $uri)->whereNumber('id')->name("{$name}.action");

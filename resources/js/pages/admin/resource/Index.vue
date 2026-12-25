@@ -5,19 +5,22 @@ import FormField from '@/components/admin/resource/FormField.vue';
 import { Head } from '@inertiajs/vue3';
 import { Plus, Edit2, Trash2, Search, Inbox, ChevronLeft, ChevronRight } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 // Plain deep copy; structuredClone rejects Vue's reactive proxies.
 const clone = value => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
 
 export default {
   layout: AdminLayout,
-  components: { Head, CellValue, FormField, Plus, Edit2, Trash2, Search, Inbox, ChevronLeft, ChevronRight },
+  components: { BulkBar, BulkCheck, Head, CellValue, FormField, Plus, Edit2, Trash2, Search, Inbox, ChevronLeft, ChevronRight },
   props: {
     schema: { type: Object, required: true },
   },
   data() {
     return {
       rows: [],
+      picked: [],
       pagination: null,
       isLoading: true,
       search: '',
@@ -41,6 +44,15 @@ export default {
     },
     hasRowButtons() {
       return this.schema.canEdit || this.schema.canDelete || this.schema.actions.length > 0;
+    },
+    bulkActions() {
+      return [
+        ...this.schema.actions,
+        ...(this.schema.canDelete ? [{ name: 'delete', label: 'Delete', danger: true, confirm: 'Delete the selected records? This cannot be undone. Any that are in use or locked are skipped.' }] : []),
+      ];
+    },
+    csvColumns() {
+      return Object.fromEntries(this.schema.columns.map(col => [col.label, row => this.csvValue(col.type, row.cells[col.name])]));
     },
     actionsByName() {
       return Object.fromEntries(this.schema.actions.map(a => [a.name, a]));
@@ -137,6 +149,12 @@ export default {
         this.saving = false;
       }
     },
+    csvValue(type, value) {
+      if (value === null || value === undefined) return '';
+      if (type === 'boolean') return value ? 'Yes' : 'No';
+      if (Array.isArray(value)) return value.join('; ');
+      return typeof value === 'object' ? value.text : value;
+    },
     async remove(row) {
       if (!confirm(`Delete this ${this.schema.singular.toLowerCase()}? This cannot be undone.`)) return;
       await this.request(row, () => axios.delete(`${this.base}/${row.id}`));
@@ -205,21 +223,23 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-3 w-10"><BulkCheck v-model="picked" :all="rows.map(r => r.id)" /></th>
             <th v-for="col in schema.columns" :key="col.name" class="px-5 py-3 font-semibold text-gray-600 text-sm whitespace-nowrap">{{ col.label }}</th>
             <th v-if="hasRowButtons" class="px-5 py-3 font-semibold text-gray-600 text-sm text-right">Actions</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="isLoading && !rows.length">
-            <td :colspan="schema.columns.length + 1" class="p-8 text-center text-gray-400">Loading…</td>
+            <td :colspan="schema.columns.length + 2" class="p-8 text-center text-gray-400">Loading…</td>
           </tr>
           <tr v-else-if="!rows.length">
-            <td :colspan="schema.columns.length + 1" class="p-12 text-center text-gray-400">
+            <td :colspan="schema.columns.length + 2" class="p-12 text-center text-gray-400">
               <Inbox :size="44" class="mx-auto text-gray-300 mb-2" />
               <p>{{ search || Object.values(filters).some(v => v !== '') ? 'No records match your search.' : `No ${schema.title.toLowerCase()} yet.` }}</p>
             </td>
           </tr>
           <tr v-else v-for="row in rows" :key="row.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition text-sm text-gray-700" :class="{ 'opacity-50': busyRow === row.id }">
+            <td class="pl-5 pr-1 py-3.5"><BulkCheck v-model="picked" :id="row.id" /></td>
             <td v-for="col in schema.columns" :key="col.name" class="px-5 py-3.5 align-middle">
               <CellValue :type="col.type" :value="row.cells[col.name]" />
             </td>
@@ -275,4 +295,6 @@ export default {
   <div v-if="toast" class="fixed top-20 right-6 z-[60] px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white" :class="toast.error ? 'bg-red-600' : 'bg-gray-900'">
     {{ toast.message }}
   </div>
+
+  <BulkBar v-model="picked" :rows="rows" :url="`${base}/bulk`" :actions="bulkActions" :csv="csvColumns" :csv-name="schema.uri.replace(/\//g, '-')" :pagination="pagination" @done="goTo" />
 </template>

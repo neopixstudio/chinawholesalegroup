@@ -4,19 +4,39 @@ import CellValue from '@/components/admin/resource/CellValue.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { Search, ChevronLeft, ChevronRight, Check, Warehouse } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Link, CellValue, Search, ChevronLeft, ChevronRight, Check, Warehouse },
+  components: { BulkBar, BulkCheck, Head, Link, CellValue, Search, ChevronLeft, ChevronRight, Check, Warehouse },
   props: {
     warehouses: Array,
     warehouseId: Number,
     categories: Array,
   },
   data() {
-    return { selected: this.warehouseId, items: [], pagination: null, isLoading: true, search: '', category: '', page: 1, timer: null, saved: null };
+    return { picked: [], selected: this.warehouseId, items: [], pagination: null, isLoading: true, search: '', category: '', page: 1, timer: null, saved: null };
   },
   computed: {
+    bulkActions() {
+      return [
+        { name: 'reorder_level', label: 'Set reorder level', input: 'number', placeholder: 'e.g. 10' },
+        { name: 'bin_location', label: 'Set bin', input: 'text', placeholder: 'e.g. A-03 (blank clears)', optional: true },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Product': r => r.product,
+        'Variant': r => r.variant,
+        'SKU': r => r.sku,
+        'On hand': r => r.quantity,
+        'Reorder at': r => r.reorder_level,
+        'Bin': r => r.bin_location,
+        'Value': r => r.value,
+        'Status': r => r.status,
+      };
+    },
     current() {
       return this.warehouses.find(w => w.id === this.selected);
     },
@@ -41,6 +61,7 @@ export default {
     },
     switchWarehouse() {
       this.page = 1;
+      this.picked = []; // the same items are listed for every warehouse
       window.history.replaceState({}, '', `/admin/warehouses/stock?warehouse=${this.selected}`);
       this.fetch();
     },
@@ -109,6 +130,7 @@ export default {
       <table class="w-full text-sm">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100 text-gray-600 text-left">
+            <th class="pl-5 pr-1 py-3 w-10"><BulkCheck v-model="picked" :all="items.map(r => r.key)" /></th>
             <th class="px-5 py-3 font-semibold">Product</th>
             <th class="px-5 py-3 font-semibold">SKU</th>
             <th class="px-5 py-3 font-semibold text-right">On hand</th>
@@ -120,9 +142,10 @@ export default {
           </tr>
         </thead>
         <tbody>
-          <tr v-if="isLoading && !items.length"><td colspan="8" class="p-8 text-center text-gray-400">Loading…</td></tr>
-          <tr v-else-if="!items.length"><td colspan="8" class="p-10 text-center text-gray-400">No products found.</td></tr>
+          <tr v-if="isLoading && !items.length"><td colspan="9" class="p-8 text-center text-gray-400">Loading…</td></tr>
+          <tr v-else-if="!items.length"><td colspan="9" class="p-10 text-center text-gray-400">No products found.</td></tr>
           <tr v-for="item in items" :key="item.key" class="border-b border-gray-50 hover:bg-gray-50/50">
+            <td class="pl-5 pr-1 py-2.5" @click.stop><BulkCheck v-model="picked" :id="item.key" /></td>
             <td class="px-5 py-2.5">
               <div class="font-medium text-gray-900">{{ item.product }}</div>
               <div class="text-xs text-gray-400">{{ item.variant || item.category }}</div>
@@ -147,4 +170,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="items" row-key="key" :url="`/admin/warehouses/${selected}/stock/bulk`" :actions="bulkActions" :csv="csvColumns" csv-name="warehouse-stock" :pagination="pagination" @done="goTo" />
 </template>

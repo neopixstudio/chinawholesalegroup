@@ -3,13 +3,16 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head, useForm, router } from '@inertiajs/vue3';
 import { Plus, Search, Edit2, Trash2, ChevronLeft, ChevronRight, Store, Star } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import ImageInput from '@/components/admin/media/ImageInput.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Plus, Search, Edit2, Trash2, ChevronLeft, ChevronRight, Store, Star, ImageInput },
+  components: { BulkBar, BulkCheck, Head, Plus, Search, Edit2, Trash2, ChevronLeft, ChevronRight, Store, Star, ImageInput },
   data() {
     return {
+      picked: [],
       sellers: [],
       pagination: {},
       search: '',
@@ -32,6 +35,25 @@ export default {
         is_active: true
       })
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'activate', label: 'Activate' },
+        { name: 'deactivate', label: 'Deactivate', confirm: 'They will not be able to use the seller panel.' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Delete the selected sellers? This will clear association with their products.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Store': r => r.store_name,
+        'Name': r => r.name,
+        'Email': r => r.email,
+        'Phone': r => r.phone,
+        'Commission %': r => r.commission_rate,
+        'Active': r => (r.is_active ? 'Yes' : 'No'),
+      };
+    },
   },
   mounted() {
     this.fetchSellers();
@@ -156,6 +178,7 @@ export default {
       <table class="w-full text-left border-collapse">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100">
+            <th class="pl-5 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="sellers.map(r => r.id)" /></th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm w-64">Store Profile</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Account</th>
             <th class="px-5 py-4 font-semibold text-gray-600 text-sm">Product score (internal)</th>
@@ -167,15 +190,16 @@ export default {
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="7" class="p-8 text-center text-gray-400">Loading sellers...</td>
+            <td colspan="8" class="p-8 text-center text-gray-400">Loading sellers...</td>
           </tr>
           <tr v-else-if="sellers.length === 0">
-            <td colspan="7" class="p-12 text-center text-gray-400">
+            <td colspan="8" class="p-12 text-center text-gray-400">
               <Store :size="48" class="mx-auto text-gray-300 mb-2" />
               <p>No seller records found.</p>
             </td>
           </tr>
           <tr v-else v-for="seller in sellers" :key="seller.id" class="border-b border-gray-50 hover:bg-gray-50/50 transition">
+            <td class="pl-5 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="seller.id" /></td>
             <td class="px-5 py-4 flex items-center gap-3">
               <img :src="seller.store_logo || 'https://placehold.co/40x40?text=Store'" class="w-10 h-10 rounded object-cover border bg-teal-50 flex-shrink-0" />
               <div class="min-w-0">
@@ -350,4 +374,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="sellers" url="/admin/sellers/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="sellers" :pagination="pagination" @done="fetchSellers" />
 </template>

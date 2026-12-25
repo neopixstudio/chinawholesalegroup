@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\ContactMessage;
 use Illuminate\Http\Request;
@@ -9,6 +10,8 @@ use Inertia\Inertia;
 
 class ContactController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         if ($request->ajax() && !$request->header('X-Inertia')) {
@@ -66,5 +69,16 @@ class ContactController extends Controller
     {
         $contact->delete();
         return back()->with('success', 'Message deleted successfully.');
+    }
+
+    /** Bulk action on the rows ticked in the list. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => ContactMessage::findMany($ids), [
+            'read' => ['marked as read', fn (ContactMessage $message) => $message->update(['is_read' => true])],
+            'unread' => ['marked as unread', fn (ContactMessage $message) => $message->update(['is_read' => false])],
+            'resolve' => ['marked as resolved', fn (ContactMessage $message) => $message->update(['status' => 'resolved', 'is_read' => true])],
+            'delete' => ['deleted', fn (ContactMessage $message) => $message->delete()],
+        ], 'message');
     }
 }

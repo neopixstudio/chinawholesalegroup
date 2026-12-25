@@ -3,12 +3,29 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head } from '@inertiajs/vue3';
 import { Search, ShoppingCart, ChevronDown, Trash2, X, ChevronLeft, ChevronRight } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Search, ShoppingCart, ChevronDown, Trash2, X, ChevronLeft, ChevronRight },
+  components: { BulkBar, BulkCheck, Head, Search, ShoppingCart, ChevronDown, Trash2, X, ChevronLeft, ChevronRight },
   data() {
-    return { carts: [], summary: null, pagination: null, isLoading: true, search: '', page: 1, timer: null, open: {}, toast: null };
+    return { picked: [], carts: [], summary: null, pagination: null, isLoading: true, search: '', page: 1, timer: null, open: {}, toast: null };
+  },
+  computed: {
+    bulkActions() {
+      return [{ name: 'clear', label: 'Empty carts', danger: true, confirm: 'Remove everything from the selected carts? This cannot be undone.' }];
+    },
+    csvColumns() {
+      return {
+        'Customer': r => r.name,
+        'Email': r => r.email,
+        'Items': r => r.quantity,
+        'Products': r => r.items.map(i => `${i.title}${i.variant ? ` (${i.variant})` : ''} x${i.quantity}`).join('; '),
+        'Total': r => r.total,
+        'Last updated': r => r.updated_at,
+      };
+    },
   },
   mounted() {
     this.fetch();
@@ -92,8 +109,12 @@ export default {
     <div v-if="isLoading && !carts.length" class="p-8 text-center text-gray-400">Loading…</div>
     <div v-else-if="!carts.length" class="p-12 text-center text-gray-400"><ShoppingCart :size="44" class="mx-auto text-gray-300 mb-2" />No customer has items in their cart.</div>
 
+    <label v-if="carts.length" class="flex items-center gap-4 px-5 py-2.5 border-b border-gray-100 bg-gray-50/50 text-xs font-medium text-gray-500">
+      <BulkCheck v-model="picked" :all="carts.map(r => r.id)" /> Select all
+    </label>
     <div v-for="cart in carts" :key="cart.id" class="border-b border-gray-50">
       <div class="flex flex-wrap items-center gap-4 px-5 py-3.5 hover:bg-gray-50/50 cursor-pointer" @click="open[cart.id] = !open[cart.id]">
+        <BulkCheck v-model="picked" :id="cart.id" />
         <ChevronDown :size="16" class="text-gray-400 transition-transform" :class="{ 'rotate-180': open[cart.id] }" />
         <div class="min-w-0 flex-1">
           <div class="font-medium text-gray-900">{{ cart.name }}</div>
@@ -137,4 +158,6 @@ export default {
   </div>
 
   <div v-if="toast" class="fixed top-20 right-6 z-[60] px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white bg-gray-900">{{ toast }}</div>
+
+  <BulkBar v-model="picked" :rows="carts" url="/admin/customer-carts/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="customer-carts" :pagination="pagination" @done="goTo" />
 </template>

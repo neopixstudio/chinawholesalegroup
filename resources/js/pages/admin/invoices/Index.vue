@@ -4,12 +4,31 @@ import CellValue from '@/components/admin/resource/CellValue.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { Search, FileText, ChevronLeft, ChevronRight } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Link, CellValue, Search, FileText, ChevronLeft, ChevronRight },
+  components: { BulkBar, BulkCheck, Head, Link, CellValue, Search, FileText, ChevronLeft, ChevronRight },
   data() {
-    return { invoices: [], pagination: null, isLoading: true, search: '', paymentStatus: '', page: 1, timer: null };
+    return { picked: [], invoices: [], pagination: null, isLoading: true, search: '', paymentStatus: '', page: 1, timer: null };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'payment_status', label: 'Set payment status', options: { unpaid: 'Unpaid', partially_paid: 'Partially paid', paid: 'Paid' }, confirm: 'This records the money as received or refunded in your accounts.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Invoice': r => `INV-${r.order_number}`,
+        'Customer': r => r.customer_name,
+        'Email': r => r.customer_email,
+        'Date': r => this.date(r.created_at),
+        'Total': r => r.total_price,
+        'Payment': r => r.payment_status,
+      };
+    },
   },
   mounted() {
     this.fetch();
@@ -70,6 +89,7 @@ export default {
       <table class="w-full text-left text-sm">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100 text-gray-600">
+            <th class="pl-5 pr-1 py-3 w-10"><BulkCheck v-model="picked" :all="invoices.map(r => r.id)" /></th>
             <th class="px-5 py-3 font-semibold">Invoice</th>
             <th class="px-5 py-3 font-semibold">Customer</th>
             <th class="px-5 py-3 font-semibold">Date</th>
@@ -79,11 +99,12 @@ export default {
           </tr>
         </thead>
         <tbody>
-          <tr v-if="isLoading && !invoices.length"><td colspan="6" class="p-8 text-center text-gray-400">Loading…</td></tr>
+          <tr v-if="isLoading && !invoices.length"><td colspan="7" class="p-8 text-center text-gray-400">Loading…</td></tr>
           <tr v-else-if="!invoices.length">
-            <td colspan="6" class="p-12 text-center text-gray-400"><FileText :size="44" class="mx-auto text-gray-300 mb-2" />No invoices found.</td>
+            <td colspan="7" class="p-12 text-center text-gray-400"><FileText :size="44" class="mx-auto text-gray-300 mb-2" />No invoices found.</td>
           </tr>
           <tr v-for="invoice in invoices" :key="invoice.id" class="border-b border-gray-50 hover:bg-gray-50/50">
+            <td class="pl-5 pr-1 py-3" @click.stop><BulkCheck v-model="picked" :id="invoice.id" /></td>
             <td class="px-5 py-3 font-mono font-semibold text-gray-800">INV-{{ invoice.order_number }}</td>
             <td class="px-5 py-3">
               <div class="font-medium text-gray-800">{{ invoice.customer_name }}</div>
@@ -108,4 +129,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="invoices" url="/admin/orders/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="invoices" :pagination="pagination" @done="goTo" />
 </template>

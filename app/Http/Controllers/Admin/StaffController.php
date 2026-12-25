@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use Illuminate\Http\Request;
@@ -13,6 +14,8 @@ use Inertia\Inertia;
 
 class StaffController extends Controller
 {
+    use RunsBulkActions;
+
     public function index(Request $request)
     {
         $query = Admin::query();
@@ -145,5 +148,28 @@ class StaffController extends Controller
     private function ensureCanGrantAdmin(string $role): void
     {
         abort_if($role === 'admin' && ! Auth::guard('admin')->user()?->isAdmin(), 403, 'Only a full admin can grant full admin access.');
+    }
+
+    /** Bulk action on the accounts ticked in the list, with the same limits as changing one. */
+    public function bulk(Request $request)
+    {
+        $current = Auth::guard('admin')->user();
+        $guarded = fn (\Closure $change) => function (Admin $staff) use ($current, $change) {
+            if ($current->id === $staff->id) {
+                return 'You cannot do this to your own account.';
+            }
+            if ($staff->isAdmin() && ! $current->isAdmin()) {
+                return 'Only a full admin can change an admin account.';
+            }
+
+            return $change($staff);
+        };
+
+        return $this->runBulk($request, fn ($ids) => Admin::findMany($ids), [
+            'activate' => ['activated', $guarded(fn (Admin $staff) => $staff->update(['is_active' => true]))],
+            // Deactivating also drops the account's remember-me logins.
+            'deactivate' => ['deactivated', $guarded(fn (Admin $staff) => $staff->forceFill(['is_active' => false, 'remember_token' => null])->save())],
+            'delete' => ['deleted', $guarded(fn (Admin $staff) => $staff->delete())],
+        ], 'staff account');
     }
 }

@@ -1,6 +1,8 @@
 <script>
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 import {
   Users,
   UserPlus,
@@ -25,7 +27,7 @@ import {
 export default {
   layout: AdminLayout,
   components: {
-    Head,
+    BulkBar, BulkCheck, Head,
     Users,
     UserPlus,
     Shield,
@@ -61,6 +63,7 @@ export default {
   },
   data() {
     return {
+      picked: [],
       searchQuery: this.filters.search || '',
       selectedRole: this.filters.role || '',
       selectedStatus: this.filters.status || '',
@@ -81,6 +84,22 @@ export default {
     };
   },
   computed: {
+    bulkActions() {
+      return [
+        { name: 'activate', label: 'Activate' },
+        { name: 'deactivate', label: 'Deactivate', confirm: 'They will be signed out and cannot sign in.' },
+        { name: 'delete', label: 'Delete', danger: true, confirm: 'Delete the selected staff accounts? This cannot be undone.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Name': r => r.name,
+        'Email': r => r.email,
+        'Phone': r => r.phone,
+        'Role': r => r.role,
+        'Active': r => (r.is_active ? 'Yes' : 'No'),
+      };
+    },
     currentAdmin() {
       return this.$page?.props?.auth?.admin;
     },
@@ -183,6 +202,9 @@ export default {
         }
       });
     },
+    reloadStaff(page) {
+      router.reload({ data: { page }, only: ['staff'] });
+    },
     deleteMember(member) {
       if (confirm(`Are you sure you want to delete ${member.name}? This action cannot be undone.`)) {
         router.delete(`/admin/staff/${member.id}`, {
@@ -271,6 +293,7 @@ export default {
         <table class="w-full text-left text-sm">
           <thead class="bg-gray-50/75 border-b border-gray-100 text-xs font-bold text-gray-500 uppercase tracking-wider">
             <tr>
+              <th class="pl-6 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="staff.data.map(r => r.id)" /></th>
               <th class="px-6 py-4">User</th>
               <th class="px-6 py-4">Role</th>
               <th class="px-6 py-4">Status</th>
@@ -280,6 +303,7 @@ export default {
           </thead>
           <tbody class="divide-y divide-gray-100">
             <tr v-for="member in staff.data" :key="member.id" class="hover:bg-gray-50/50 transition">
+              <td class="pl-6 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="member.id" /></td>
               <!-- Name & Contact -->
               <td class="px-6 py-4">
                 <div class="flex items-center gap-3">
@@ -378,7 +402,7 @@ export default {
             </tr>
 
             <tr v-if="staff.data.length === 0">
-              <td colspan="5" class="px-6 py-12 text-center text-gray-400">
+              <td colspan="6" class="px-6 py-12 text-center text-gray-400">
                 <Users :size="36" class="mx-auto mb-2 text-gray-300 stroke-1" />
                 <p class="font-medium text-sm">No staff accounts found.</p>
               </td>
@@ -589,5 +613,7 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="staff.data" url="/admin/staff/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="staff" :pagination="staff" @done="reloadStaff" />
 </template>
 

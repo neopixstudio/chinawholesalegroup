@@ -3,12 +3,30 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { Head } from '@inertiajs/vue3';
 import { Search, Check, ChevronLeft, ChevronRight } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, Search, Check, ChevronLeft, ChevronRight },
+  components: { BulkBar, BulkCheck, Head, Search, Check, ChevronLeft, ChevronRight },
   data() {
-    return { products: [], pagination: null, isLoading: true, search: '', page: 1, timer: null, saving: null, saved: null, errors: {} };
+    return { picked: [], products: [], pagination: null, isLoading: true, search: '', page: 1, timer: null, saving: null, saved: null, errors: {} };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'change_price', label: 'Change price by %', input: 'number', placeholder: 'e.g. 10 or -5', confirm: 'Selling prices of the products and all their variants change by this percentage. Compare-at prices stay the same.' },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Product': r => r.title,
+        'Category': r => r.category?.name,
+        'Selling price': r => r.base_price,
+        'Compare-at price': r => r.original_price,
+        'Variants': r => r.variants.map(v => `${v.name}: ${v.price}`).join('; '),
+      };
+    },
   },
   mounted() {
     this.fetch();
@@ -83,6 +101,7 @@ export default {
       <table class="w-full text-left text-sm">
         <thead>
           <tr class="bg-gray-50/50 border-b border-gray-100 text-gray-600">
+            <th class="pl-5 pr-1 py-3 w-10"><BulkCheck v-model="picked" :all="products.map(r => r.id)" /></th>
             <th class="px-5 py-3 font-semibold">Product / variant</th>
             <th class="px-5 py-3 font-semibold w-44">Selling price (৳)</th>
             <th class="px-5 py-3 font-semibold w-44">Compare-at price (৳)</th>
@@ -90,10 +109,11 @@ export default {
           </tr>
         </thead>
         <tbody>
-          <tr v-if="isLoading && !products.length"><td colspan="4" class="p-8 text-center text-gray-400">Loading…</td></tr>
-          <tr v-else-if="!products.length"><td colspan="4" class="p-10 text-center text-gray-400">No products found.</td></tr>
+          <tr v-if="isLoading && !products.length"><td colspan="5" class="p-8 text-center text-gray-400">Loading…</td></tr>
+          <tr v-else-if="!products.length"><td colspan="5" class="p-10 text-center text-gray-400">No products found.</td></tr>
           <template v-for="product in products" :key="product.id">
             <tr class="border-b border-gray-50 bg-white">
+              <td class="pl-5 pr-1 py-3" @click.stop><BulkCheck v-model="picked" :id="product.id" /></td>
               <td class="px-5 py-3">
                 <div class="font-medium text-gray-900">{{ product.title }}</div>
                 <div class="text-xs text-gray-400">{{ product.category?.name }}<span v-if="product.variants.length"> · {{ product.variants.length }} variants</span></div>
@@ -107,6 +127,7 @@ export default {
               </td>
             </tr>
             <tr v-for="variant in product.variants" :key="`v${variant.id}`" class="border-b border-gray-50 bg-gray-50/40">
+              <td></td>
               <td class="pl-10 pr-5 py-2">
                 <div class="text-gray-700">{{ variant.name }}</div>
                 <div v-if="variant.sku" class="text-[11px] font-mono text-gray-400">{{ variant.sku }}</div>
@@ -132,4 +153,6 @@ export default {
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="products" url="/admin/product-prices/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="product-prices" :pagination="pagination" @done="goTo" />
 </template>

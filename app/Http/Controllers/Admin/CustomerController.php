@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\User;
@@ -10,6 +11,8 @@ use Inertia\Inertia;
 
 class CustomerController extends Controller
 {
+    use RunsBulkActions;
+
     /** A customer whose last order is older than this is inactive. */
     private const ACTIVE_DAYS = 90;
 
@@ -85,5 +88,15 @@ class CustomerController extends Controller
     {
         $customer->delete();
         return back()->with('success', 'Customer deleted successfully.');
+    }
+
+    /** Bulk action on the rows ticked in the list. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => User::findMany($ids), [
+            'block' => ['blocked', fn (User $user) => $user->forceFill(['blocked_at' => $user->blocked_at ?? now()])->save()],
+            'unblock' => ['unblocked', fn (User $user) => $user->forceFill(['blocked_at' => null])->save()],
+            'delete' => ['deleted', fn (User $user) => $user->delete()],
+        ], 'customer');
     }
 }

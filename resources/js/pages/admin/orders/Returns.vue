@@ -48,6 +48,7 @@
         <table class="w-full text-left border-collapse text-sm">
           <thead>
             <tr class="bg-gray-50/50 border-b border-gray-100 text-gray-500 font-semibold text-xs uppercase tracking-wider">
+              <th class="pl-6 pr-1 py-4 w-10"><BulkCheck v-model="picked" :all="orders.map(r => r.id)" /></th>
               <th class="p-4 pl-6">Order #</th>
               <th class="p-4">Customer</th>
               <th class="p-4">Return Status</th>
@@ -58,7 +59,7 @@
           </thead>
           <tbody class="divide-y divide-gray-50">
             <tr v-if="isLoading">
-              <td colspan="6" class="p-12 text-center text-gray-400">
+              <td colspan="7" class="p-12 text-center text-gray-400">
                 <div class="inline-flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full bg-teal-500 animate-ping"></span>
                   Loading return requests...
@@ -66,13 +67,14 @@
               </td>
             </tr>
             <tr v-else-if="orders.length === 0">
-              <td colspan="6" class="p-12 text-center text-gray-400">
+              <td colspan="7" class="p-12 text-center text-gray-400">
                 <RotateCcw :size="36" class="mx-auto text-gray-300 mb-2" />
                 <p class="font-medium text-gray-600">No return requests found</p>
                 <p class="text-xs text-gray-400 mt-1">There are currently no returns matching this filter.</p>
               </td>
             </tr>
             <tr v-else v-for="order in orders" :key="order.id" class="hover:bg-gray-50/60 transition">
+              <td class="pl-6 pr-1 py-4" @click.stop><BulkCheck v-model="picked" :id="order.id" /></td>
               <td class="p-4 pl-6 font-semibold text-gray-800">
                 <span class="font-mono text-teal-700 font-bold">#{{ order.order_number }}</span>
                 <span class="block text-xs font-normal text-gray-400 mt-0.5">{{ formatDate(order.created_at) }}</span>
@@ -204,6 +206,8 @@
       </div>
     </div>
   </div>
+
+  <BulkBar v-model="picked" :rows="orders" url="/admin/orders/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="returns" :pagination="pagination" @done="fetchOrders" />
 </template>
 
 <script>
@@ -212,10 +216,12 @@ import OrderTabs from '@/components/admin/OrderTabs.vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import { RotateCcw, Search, ChevronLeft, ChevronRight, X } from '@lucide/vue';
 import axios from 'axios';
+import BulkBar from '@/components/bulk/BulkBar.vue';
+import BulkCheck from '@/components/bulk/BulkCheck.vue';
 
 export default {
   layout: AdminLayout,
-  components: { Head, OrderTabs, RotateCcw, Search, ChevronLeft, ChevronRight, X },
+  components: { BulkBar, BulkCheck, Head, OrderTabs, RotateCcw, Search, ChevronLeft, ChevronRight, X },
   props: {
     initialCounts: {
       type: Object,
@@ -224,6 +230,7 @@ export default {
   },
   data() {
     return {
+      picked: [],
       orders: [],
       pagination: {},
       search: '',
@@ -238,6 +245,28 @@ export default {
         return_notes: ''
       })
     };
+  },
+  computed: {
+    bulkActions() {
+      return [
+        { name: 'return_status', label: 'Set return status', confirm: 'Refunded also cancels the order, returns the goods to stock and marks it unpaid.', options: Object.fromEntries(['requested', 'approved', 'rejected', 'refunded'].map(s => [s, this.formatReturnStatus(s)])) },
+      ];
+    },
+    csvColumns() {
+      return {
+        'Order': r => r.order_number,
+        'Date': r => this.formatDate(r.created_at),
+        'Customer': r => r.customer_name,
+        'Email': r => r.customer_email,
+        'Phone': r => r.customer_phone,
+        'Return status': r => this.formatReturnStatus(this.returnState(r)),
+        'Return reason': r => r.return_reason,
+        'Return notes': r => r.return_notes,
+        'Total': r => r.total_price,
+        'Status': r => r.status_label,
+        'Payment': r => r.payment_status,
+      };
+    },
   },
   mounted() {
     this.fetchOrders();

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\RunsBulkActions;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use Illuminate\Http\Request;
@@ -10,6 +11,8 @@ use Inertia\Inertia;
 
 class OrderController extends Controller
 {
+    use RunsBulkActions;
+
     protected function getOrderCounts(): array
     {
         return [
@@ -104,20 +107,25 @@ class OrderController extends Controller
             'status'             => ['nullable', Rule::in(array_keys(Order::STATUSES))],
         ]);
 
-        $order->update($validated);
+        $this->applyTracking($order, $validated);
+
+        return back()->with('success', 'Order tracking updated successfully.');
+    }
+
+    private function applyTracking(Order $order, array $data): void
+    {
+        $order->update($data);
 
         // Only a new stage moves the order along: saving a courier name must not change its
         // status, and a cancelled or returned order stays that way.
         if ($order->wasChanged('tracking_status') && ! $order->isVoid()) {
-            if ($request->tracking_status === 'delivered') {
+            if ($order->tracking_status === 'delivered') {
                 $order->status = 'delivered';
-            } elseif (in_array($request->tracking_status, ['in_transit', 'customs', 'out_for_delivery'])) {
+            } elseif (in_array($order->tracking_status, ['in_transit', 'customs', 'out_for_delivery'])) {
                 $order->status = 'shipped';
             }
             $order->save();
         }
-
-        return back()->with('success', 'Order tracking updated successfully.');
     }
 
     public function returns(Request $request)
@@ -158,15 +166,20 @@ class OrderController extends Controller
             'return_notes'  => 'nullable|string',
         ]);
 
-        $order->update($validated);
+        $this->applyReturn($order, $validated);
 
-        if ($request->return_status === 'refunded') {
+        return back()->with('success', 'Order return status updated successfully.');
+    }
+
+    private function applyReturn(Order $order, array $data): void
+    {
+        $order->update($data);
+
+        if ($order->return_status === 'refunded') {
             $order->payment_status = 'unpaid';
             $order->status = $order->isVoid() ? $order->status : 'cancelled';
             $order->save();
         }
-
-        return back()->with('success', 'Order return status updated successfully.');
     }
 
     public function incomplete(Request $request)
@@ -233,14 +246,41 @@ class OrderController extends Controller
 
     public function destroy(Order $order)
     {
-        // Live orders hold stock and sit in the books; cancelling reverses both, deleting would not.
-        if (! $order->isVoid() || $order->collectedAmount() > 0) {
-            return back()->withErrors(['order' => ! $order->isVoid()
-                ? 'Cancel this order before deleting it, so its stock and sale are reversed.'
-                : 'Refund this order (set its payment status to unpaid) before deleting it.']);
+        if ($reason = $this->cannotDelete($order)) {
+            return back()->withErrors(['order' => $reason]);
         }
 
         $order->delete();
         return back()->with('success', 'Order deleted successfully.');
+    }
+
+    /** Live orders hold stock and sit in the books; cancelling reverses both, deleting would not. */
+    private function cannotDelete(Order $order): ?string
+    {
+        return match (true) {
+            ! $order->isVoid() => 'Cancel this order before deleting it, so its stock and sale are reversed.',
+            $order->collectedAmount() > 0 => 'Refund this order (set its payment status to unpaid) before deleting it.',
+            default => null,
+        };
+    }
+
+    /** Bulk action on the orders ticked in any of the order lists. */
+    public function bulk(Request $request)
+    {
+        return $this->runBulk($request, fn ($ids) => Order::findMany($ids), [
+            'status' => ['updated', fn (Order $order, $status) => $order->update(['status' => $status]),
+                ['required', Rule::in(array_keys(Order::STATUSES))]],
+            'payment_status' => ['updated', fn (Order $order, $status) => $order->update(['payment_status' => $status]),
+                ['required', 'in:unpaid,partially_paid,paid']],
+            // Orders already further along keep their status.
+            'confirm_paid' => ['marked as paid', fn (Order $order) => $order->isVoid()
+                ? 'Cancelled and returned orders cannot be marked as paid here.'
+                : $order->update(['payment_status' => 'paid'] + (in_array($order->status, ['pending', 'confirmed'], true) ? ['status' => 'processing'] : []))],
+            'tracking_status' => ['updated', fn (Order $order, $stage) => $this->applyTracking($order, ['tracking_status' => $stage]),
+                ['required', 'in:order_placed,processing,in_transit,customs,out_for_delivery,delivered']],
+            'return_status' => ['updated', fn (Order $order, $status) => $this->applyReturn($order, ['return_status' => $status]),
+                ['required', 'in:none,requested,approved,rejected,refunded']],
+            'delete' => ['deleted', fn (Order $order) => $this->cannotDelete($order) ?? $order->delete()],
+        ], 'order');
     }
 }

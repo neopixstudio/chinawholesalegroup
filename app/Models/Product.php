@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasSeo;
+use App\Support\UnusedImages;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -139,6 +140,9 @@ class Product extends Model
 
     protected $appends = ['primary_image_url'];
 
+    /** Image files to clean up after a permanent delete, noted before the rows are gone. */
+    private array $pathsToDelete = [];
+
     public function getPrimaryImageUrlAttribute(): ?string
     {
         if ($this->relationLoaded('images') && $this->images->isNotEmpty()) {
@@ -179,6 +183,14 @@ class Product extends Model
             if ($model->is_draft) {
                 $model->is_active = false;
             }
+        });
+
+        // Trash keeps the photos so the product can be restored; they go when it is deleted for good.
+        static::forceDeleting(function ($model) {
+            $model->pathsToDelete = $model->imagePaths();
+        });
+        static::forceDeleted(function ($model) {
+            DB::afterCommit(fn () => UnusedImages::delete($model->pathsToDelete));
         });
 
         static::updating(function ($model) {
@@ -318,6 +330,22 @@ class Product extends Model
             });
 
         return $purged;
+    }
+
+    /** Stored image files of this product: gallery, variants, and library images in the description. */
+    private function imagePaths(): array
+    {
+        $paths = [
+            ...$this->images()->pluck('image_path'),
+            ...$this->variants()->whereNotNull('image_path')->pluck('image_path'),
+        ];
+
+        // Sellers type their own HTML and have no library access, so image links in it prove nothing.
+        if (! $this->seller_id && preg_match_all('~/storage/([^"\'?#\s<>]+)~', (string) $this->description, $matches)) {
+            $paths = [...$paths, ...Media::whereIn('path', array_map('rawurldecode', $matches[1]))->pluck('path')];
+        }
+
+        return $paths;
     }
 
     public function reviews(): HasMany
