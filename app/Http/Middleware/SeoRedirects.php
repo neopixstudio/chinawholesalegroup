@@ -15,7 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SeoRedirects
 {
-    private const SKIP_PREFIXES = ['/admin', '/seller', '/livewire', '/build', '/storage', '/_', '/api', '/up'];
+    // /mcp: the address holds an admin's secret Claude key, which must not end up in the 404 log.
+    private const SKIP_PREFIXES = ['/admin', '/seller', '/livewire', '/build', '/storage', '/_', '/api', '/up', '/mcp'];
 
     private const ASSET_EXTENSIONS = ['js', 'css', 'map', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'woff', 'woff2', 'ttf', 'php', 'env', 'xml', 'txt'];
 

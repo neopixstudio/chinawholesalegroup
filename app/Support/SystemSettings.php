@@ -26,10 +26,15 @@ class SystemSettings
         // 1688.com product sync (Admin\Alibaba1688Controller, Services\Alibaba\Client1688)
         'alibaba_1688_app_key', 'alibaba_1688_app_secret', 'alibaba_1688_access_token',
         'alibaba_1688_price_rate', 'alibaba_1688_markup_percent',
+        // Storefront chat assistant (Admin\ChatbotSettingController, App\Support\Chatbot\ChatbotSettings)
+        'chatbot_enabled', 'chatbot_gemini_api_key', 'chatbot_model_primary', 'chatbot_model_secondary', 'chatbot_model_fallback',
+        'chatbot_daily_limit', 'chatbot_per_ip_messages', 'chatbot_per_ip_minutes', 'chatbot_per_ip_daily',
+        'chatbot_assistant_name', 'chatbot_greeting', 'chatbot_suggestions', 'chatbot_accent_color', 'chatbot_allow_images',
+        'chatbot_extra_info', 'chatbot_custom_css',
     ];
 
     /** Stored encrypted and never sent back to the browser. */
-    public const SECRETS = ['mail_password', 'redis_password', 'firebase_service_account', 'google_client_secret', 'facebook_client_secret', 'sms_api_key', 'voyage_api_key', 'alibaba_1688_app_secret', 'alibaba_1688_access_token'];
+    public const SECRETS = ['mail_password', 'redis_password', 'firebase_service_account', 'google_client_secret', 'facebook_client_secret', 'sms_api_key', 'voyage_api_key', 'alibaba_1688_app_secret', 'alibaba_1688_access_token', 'chatbot_gemini_api_key'];
 
     private static ?array $values = null;
 

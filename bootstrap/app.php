@@ -32,6 +32,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(\App\Http\Middleware\SeoRedirects::class);
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
 
+        // Switched off, the chat assistant answers 404 without using up anyone's rate limit.
+        $middleware->prependToPriorityList(
+            before: \Illuminate\Routing\Middleware\ThrottleRequests::class,
+            prepend: \App\Http\Middleware\EnsureChatbotEnabled::class,
+        );
+
         $middleware->alias([
             'admin.can' => \App\Http\Middleware\CheckAdminPermission::class,
             'admin.area' => \App\Http\Middleware\CheckAdminArea::class,

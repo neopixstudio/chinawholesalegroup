@@ -1,3 +1,5 @@
+{{-- The chat assistant's button makes room for this one (partials/floating-chat). --}}
+@php(view()->share('hasChatButton', true))
 @php($unread = auth()->user()?->chatMessages()->where('sender', 'admin')->whereNull('read_at')->count() ?? 0)
 
 <a href="{{ route('chat') }}" class="fixed bottom-6 right-6 w-14 h-14 rounded-full bg-teal-700 hover:bg-teal-800 text-white shadow-xl flex items-center justify-center transition z-50 group" aria-label="Chat with us{{ $unread ? " ({$unread} unread)" : '' }}">

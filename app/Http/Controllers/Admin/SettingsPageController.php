@@ -56,6 +56,17 @@ abstract class SettingsPageController extends Controller
     /** Extra checks on the submitted values before anything is saved; throw a ValidationException to refuse. */
     protected function check(array $validated): void {}
 
+    /**
+     * Every field of the form with its type and rules, for saving a setting outside the page (App\Mcp\SettingKeys).
+     *
+     * @return array<string, array{type: string, rules: array<int, mixed>}>
+     */
+    public function fieldRules(): array
+    {
+        return collect($this->sections())->flatten(1)
+            ->mapWithKeys(fn ($field) => [$field[0] => ['type' => $field[2], 'rules' => $field[3]]])->all();
+    }
+
     /** Buttons per section, as [section title => [[action, label]]]; each runs the action{Action} method. */
     protected function actions(): array
     {

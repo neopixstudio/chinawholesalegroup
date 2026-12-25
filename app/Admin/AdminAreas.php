@@ -86,6 +86,7 @@ class AdminAreas
         'customer-carts' => ['customers'],
         'contacts' => ['customers'],
         'chats' => ['customers'],
+        'chatbot' => ['customers'],
         'notifications' => ['customers'],
 
         // Marketplace
@@ -116,6 +117,7 @@ class AdminAreas
         'system-settings' => ['settings'],
         'login-settings' => ['settings'],
         'image-settings' => ['settings'],
+        'chatbot-settings' => ['settings'],
         'tools' => ['settings'],
 
         // Staff

@@ -76,3 +76,8 @@
         });
     </script>
 @endif
+
+{{-- Chat assistant: above the buttons that are on this page. --}}
+@if (\App\Support\Chatbot\ChatbotGate::enabled())
+    @include('frontend.partials.chatbot', ['below' => max(($whatsappUrl ? 1 : 0) + ($tawk ? 1 : 0), app('view')->shared('hasChatButton') ? 1 : 0)])
+@endif

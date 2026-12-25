@@ -70,7 +70,7 @@ import {
   MessagesSquare, CreditCard, List, Building2, UsersRound, Globe, Flag, MapIcon, MapPin, Import,
   PackageOpen, PanelBottom, ChartColumn, ClipboardList, ArrowLeftRight, Factory, PackageSearch, Calculator,
   BookOpen, NotebookPen, TrendingUp, Scale, ListChecks, HandCoins, PiggyBank, ChartPie, FileBadge, Ship, BadgePercent, Coins, Landmark, UserCheck,
-  SearchCheck, FileWarning, KeyRound, ImagePlay, FolderOpen
+  SearchCheck, FileWarning, KeyRound, ImagePlay, FolderOpen, Bot
 } from '@lucide/vue';
 
 const icons = {
@@ -83,7 +83,7 @@ const icons = {
   MessagesSquare, CreditCard, List, Building2, UsersRound, Globe, Flag, MapIcon, MapPin, Import,
   PackageOpen, PanelBottom, ChartColumn, ClipboardList, ArrowLeftRight, Factory, PackageSearch, Calculator,
   BookOpen, NotebookPen, TrendingUp, Scale, ListChecks, HandCoins, PiggyBank, ChartPie, FileBadge, Ship, BadgePercent, Coins, Landmark, UserCheck,
-  SearchCheck, FileWarning, KeyRound, ImagePlay, FolderOpen
+  SearchCheck, FileWarning, KeyRound, ImagePlay, FolderOpen, Bot
 };
 
 export default {
@@ -254,6 +254,7 @@ export default {
             { name: 'Customer Carts', route: '/admin/customer-carts', icon: 'ShoppingCart' },
             { name: 'Support Tickets', route: '/admin/contacts', icon: 'Headset' },
             { name: 'Customer Chats', route: '/admin/chats', icon: 'MessagesSquare' },
+            { name: 'Chat assistant', route: '/admin/chatbot', icon: 'Bot' },
             { name: 'Notifications', route: '/admin/notifications', icon: 'Bell' }
           ]
         },
@@ -343,6 +344,8 @@ export default {
             { name: 'System', route: '/admin/system-settings', icon: 'Server' },
             { name: 'Login methods', route: '/admin/login-settings', icon: 'KeyRound' },
             { name: 'Images & photo search', route: '/admin/image-settings', icon: 'ImagePlay' },
+            { name: 'Chat assistant', route: '/admin/chatbot-settings', icon: 'MessagesSquare' },
+            { name: 'Claude', route: '/admin/claude', icon: 'Bot', adminOnly: true },
             { name: 'Currencies', route: '/admin/settings/currencies', icon: 'Coins' },
             { name: 'Exchange rates', route: '/admin/settings/exchange-rates', icon: 'ArrowLeftRight' },
             { name: 'Currency converter', route: '/admin/tools/converter', icon: 'Calculator' },
@@ -363,12 +366,13 @@ export default {
       if (admin.role === 'admin' || admin.role === 'superadmin') {
         return this.menuItems;
       }
+      const menuItems = this.menuItems.map(item => item.children ? { ...item, children: item.children.filter(c => !c.adminOnly) } : item);
       const userPerms = admin.permissions || [];
       if (userPerms.includes('*')) {
-        return this.menuItems;
+        return menuItems;
       }
 
-      return this.menuItems
+      return menuItems
         .filter(item => {
           if (!item.children) {
             return !item.permission || userPerms.includes(item.permission);

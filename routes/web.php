@@ -3,6 +3,8 @@
 use App\Admin\ResourceRegistry;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\ChatController as AdminChatController;
+use App\Http\Controllers\Admin\ChatbotConversationController;
+use App\Http\Controllers\Admin\ChatbotSettingController;
 use App\Http\Controllers\Admin\CompanySettingController;
 use App\Http\Controllers\Admin\ContactController as AdminContactController;
 use App\Http\Controllers\Admin\CurrencyConverterController;
@@ -48,6 +50,7 @@ use App\Http\Controllers\Auth\SocialLoginController;
 use App\Http\Controllers\Frontend\AccountController;
 use App\Http\Controllers\Frontend\CartController;
 use App\Http\Controllers\Frontend\CartReminderOptOutController;
+use App\Http\Controllers\Frontend\ChatbotController;
 use App\Http\Controllers\Frontend\CheckoutController;
 use App\Http\Controllers\Frontend\ContactController;
 use App\Http\Controllers\Frontend\CurrencyController;
@@ -95,6 +98,8 @@ Route::get('/products/suggestions', [FrontendProductController::class, 'searchSu
 Route::post('/products/image-search', [FrontendProductController::class, 'imageSearch'])->middleware('throttle:10,1')->name('products.image-search');
 Route::post('/push/subscribe', [PushSubscriptionController::class, 'store'])->middleware('throttle:20,1')->name('push.subscribe');
 Route::get('/firebase-messaging-sw.js', [PushSubscriptionController::class, 'worker'])->name('push.worker');
+// Chat assistant (Admin → Settings → Chat assistant); 404 while it is switched off
+Route::post('/chatbot/message', [ChatbotController::class, 'message'])->middleware([\App\Http\Middleware\EnsureChatbotEnabled::class, 'throttle:chatbot'])->name('chatbot.message');
 Route::post('/currency', [CurrencyController::class, 'update'])->name('currency.update');
 Route::get('/category/{category:slug}', [FrontendProductController::class, 'indexByCategory'])->name('category');
 
@@ -272,6 +277,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('chats/{user}', [AdminChatController::class, 'show'])->name('chats.show');
         Route::post('chats/{user}', [AdminChatController::class, 'reply'])->name('chats.reply');
 
+        // Chat assistant: what visitors asked and what it answered
+        Route::get('chatbot', [ChatbotConversationController::class, 'index'])->name('chatbot.index');
+        Route::get('chatbot/export', [ChatbotConversationController::class, 'export'])->name('chatbot.export');
+        Route::delete('chatbot', [ChatbotConversationController::class, 'destroy'])->name('chatbot.destroy');
+        Route::get('chatbot/{conversation}', [ChatbotConversationController::class, 'show'])->whereUuid('conversation')->name('chatbot.show');
+
         // Notifications
         Route::post('notifications/bulk', [AdminNotificationController::class, 'bulk'])->name('notifications.bulk');
         Route::resource('notifications', AdminNotificationController::class)->only(['index', 'store', 'destroy']);
@@ -291,6 +302,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('retail-settings', [RetailSettingController::class, 'index'])->name('retail-settings');
         Route::post('retail-settings', [RetailSettingController::class, 'update'])->name('retail-settings.update');
 
+        // Claude connector (MCP): full admins only, checked in the controller (and closed to staff in AdminAreas)
+        Route::controller(\App\Http\Controllers\Admin\ClaudeConnectorController::class)->prefix('claude')->name('claude.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('enabled', 'enabled')->name('enabled');
+            Route::post('regenerate', 'regenerate')->middleware('throttle:10,1')->name('regenerate');
+        });
+
         // System: email, Redis, push, maintenance
         Route::middleware('admin.can:settings')->group(function () {
             Route::get('system-settings', [SystemSettingController::class, 'index'])->name('system-settings');
@@ -302,6 +320,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('image-settings', [ImageSettingController::class, 'index'])->name('image-settings');
             Route::post('image-settings', [ImageSettingController::class, 'update'])->name('image-settings.update');
             Route::post('image-settings/actions/{action}', [ImageSettingController::class, 'action'])->name('image-settings.action');
+            Route::get('chatbot-settings', [ChatbotSettingController::class, 'index'])->name('chatbot-settings');
+            Route::post('chatbot-settings', [ChatbotSettingController::class, 'update'])->name('chatbot-settings.update');
+            Route::post('chatbot-settings/actions/{action}', [ChatbotSettingController::class, 'action'])->name('chatbot-settings.action');
         });
 
         // SEO

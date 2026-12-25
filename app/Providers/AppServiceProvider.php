@@ -26,7 +26,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(\App\Mcp\ModelRegistry::class);
     }
 
     /**
@@ -55,6 +55,17 @@ class AppServiceProvider extends ServiceProvider
         // Orders take stock at once, so nobody may place them by the hundred. Many phones share
         // one address on mobile networks, hence the generous limit.
         \Illuminate\Support\Facades\RateLimiter::for('checkout', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinutes(10, 30)->by($request->user()?->id ?: $request->ip()));
+
+        // Chat assistant: messages per visitor IP in a short window and per day, so no single visitor can use up
+        // the site's daily cap (Settings → Chat assistant).
+        \Illuminate\Support\Facades\RateLimiter::for('chatbot', function ($request) {
+            $limit = \App\Support\Chatbot\ChatbotSettings::perIp();
+
+            return [
+                \Illuminate\Cache\RateLimiting\Limit::perMinutes($limit['minutes'], $limit['messages'])->by('window:'.$request->ip()),
+                \Illuminate\Cache\RateLimiting\Limit::perDay($limit['daily'])->by('day:'.$request->ip()),
+            ];
+        });
 
         // Mail and Redis from System settings override .env.
         SystemSettings::apply();
