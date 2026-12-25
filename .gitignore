@@ -31,3 +31,6 @@ yarn-error.log
 # context-mem
 .context-mem/
 .superpowers
+
+# database dumps
+*.sql
