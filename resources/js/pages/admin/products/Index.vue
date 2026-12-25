@@ -29,6 +29,7 @@ export default {
       filterTimer: null,
       deletingSlug: null,
       restoringId: null,
+      clearingTrash: false,
       duplicatingId: null,
       importOpen: false,
       importFile: null,
@@ -268,6 +269,26 @@ export default {
         onFinish: () => { this.restoringId = null; },
       });
     },
+    /** Deletes in batches, so a full Trash takes several requests. */
+    async clearTrash() {
+      if (!confirm('Permanently delete everything in Trash, including photos? This cannot be undone.\n\nProducts that were ever ordered are kept for order history.')) return;
+      this.clearingTrash = true;
+      let deleted = 0;
+      try {
+        let data;
+        do {
+          ({ data } = await axios.post('/admin/products/clear-trash'));
+          deleted += data.deleted;
+        } while (data.remaining > 0 && data.deleted > 0);
+        const kept = data.kept ? ` ${data.kept} kept for order history.` : '';
+        this.$refs.bulkBar.notify(`${deleted} ${deleted === 1 ? 'product' : 'products'} permanently deleted.${kept}`, false);
+      } catch {
+        this.$refs.bulkBar.notify(`Could not finish clearing Trash (${deleted} deleted so far). Please try again.`, true);
+      } finally {
+        this.clearingTrash = false;
+        if (this.trash) this.applyFilters();
+      }
+    },
     /** The server opens the new draft for editing. */
     duplicateProduct(product) {
       this.duplicatingId = product.id;
@@ -343,9 +364,15 @@ export default {
           class="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition"
         >
       </div>
-      <div class="flex rounded-lg border border-gray-200 overflow-hidden text-sm font-medium self-start">
+      <div class="flex flex-wrap items-center gap-3 self-start">
+      <button v-if="trash" type="button" @click="clearTrash" :disabled="clearingTrash || isLoading || (!products.data.length && !filtering)"
+        class="px-4 py-2 rounded-lg border border-red-200 text-sm font-medium text-red-600 hover:bg-red-50 transition flex items-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none">
+        <Loader2 v-if="clearingTrash" :size="14" class="animate-spin" /><Trash2 v-else :size="14" /> {{ clearingTrash ? 'Clearing…' : 'Clear Trash' }}
+      </button>
+      <div class="flex rounded-lg border border-gray-200 overflow-hidden text-sm font-medium">
         <button type="button" @click="showTrash(false)" class="px-4 py-2 transition" :class="!trash ? 'bg-teal-600 text-white' : 'text-gray-600 hover:bg-gray-50'">Products</button>
         <button type="button" @click="showTrash(true)" class="px-4 py-2 transition flex items-center gap-1.5" :class="trash ? 'bg-teal-600 text-white' : 'text-gray-600 hover:bg-gray-50'"><Trash2 :size="14" /> Trash</button>
+      </div>
       </div>
       </div>
 
@@ -696,6 +723,6 @@ export default {
       </div>
     </div>
 
-    <BulkBar v-model="picked" :rows="products.data" url="/admin/products/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="products" :pagination="products" @done="loadPage" />
+    <BulkBar ref="bulkBar" v-model="picked" :rows="products.data" url="/admin/products/bulk" :actions="bulkActions" :csv="csvColumns" csv-name="products" :pagination="products" @done="loadPage" />
   </div>
 </template>

@@ -211,6 +211,22 @@ class ProductController extends Controller
         return redirect()->route('admin.products.index')->with('success', 'Product restored.');
     }
 
+    /**
+     * Permanently deletes what is in Trash, except ordered products. Works in batches, as
+     * each product's image files go too: the page calls it again while "remaining" is above 0.
+     */
+    public function clearTrash()
+    {
+        $products = Product::purgeable()->orderBy('id')->limit(50)->get();
+        $products->each(fn (Product $product) => $product->forceDelete());
+
+        return response()->json([
+            'deleted' => $products->count(),
+            'remaining' => Product::purgeable()->count(),
+            'kept' => Product::onlyTrashed()->whereHas('orderItems')->count(),
+        ]);
+    }
+
     private function formOptions(): array
     {
         return [

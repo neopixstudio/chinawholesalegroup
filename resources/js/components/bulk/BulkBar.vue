@@ -4,16 +4,10 @@
     <span class="font-semibold text-gray-800 whitespace-nowrap mr-1">{{ modelValue.length }} selected</span>
 
     <form v-if="actions.length" class="flex flex-wrap items-center gap-2" @submit.prevent="apply">
-      <select v-model="name" aria-label="Bulk action" class="!w-auto h-9 !py-0 px-3 rounded-lg border border-gray-200 bg-white text-sm outline-none focus:border-teal-500" @change="value = ''">
-        <option value="">Bulk actions…</option>
-        <option v-for="a in actions" :key="a.name" :value="a.name">{{ a.label }}</option>
-      </select>
-      <select v-if="action?.options" v-model="value" required :aria-label="action.label" class="!w-auto h-9 !py-0 px-3 rounded-lg border border-gray-200 bg-white text-sm outline-none focus:border-teal-500">
-        <option value="" disabled>Choose…</option>
-        <option v-for="(label, key) in action.options" :key="key" :value="key">{{ label }}</option>
-      </select>
+      <BulkMenu v-model="name" label="Bulk action" placeholder="Bulk actions…" :items="actions.map(a => ({ value: a.name, label: a.label, danger: a.danger }))" @update:model-value="value = ''" />
+      <BulkMenu v-if="action?.options" v-model="value" :key="name" :label="action.label" :items="Object.entries(action.options).map(([key, label]) => ({ value: key, label }))" />
       <input v-else-if="action?.input" v-model="value" :type="action.input" step="any" :required="!action.optional" :placeholder="action.placeholder" :aria-label="action.label" class="!w-40 !h-9" />
-      <button type="submit" :disabled="!action || busy" class="h-9 px-4 rounded-lg font-semibold text-white transition disabled:opacity-40"
+      <button type="submit" :disabled="!action || busy || (action.options && value === '')" class="h-9 px-4 rounded-lg font-semibold text-white transition disabled:opacity-40"
         :class="action?.danger ? 'bg-red-600 hover:bg-red-700' : 'bg-teal-600 hover:bg-teal-700'">{{ busy ? 'Working…' : 'Apply' }}</button>
     </form>
 
@@ -28,6 +22,7 @@
 
 <script>
 import axios from 'axios';
+import BulkMenu from './BulkMenu.vue';
 import { downloadCsv } from './csv';
 
 /**
@@ -38,6 +33,7 @@ import { downloadCsv } from './csv';
  */
 export default {
   name: 'BulkBar',
+  components: { BulkMenu },
   props: {
     modelValue: { type: Array, required: true },
     rows: { type: Array, required: true },

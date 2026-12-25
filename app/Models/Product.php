@@ -317,13 +317,19 @@ class Product extends Model
     }
 
     /**
-     * Permanently removes products that have been in Trash long enough. Ones that
-     * were ever ordered stay there: order history still shows them.
+     * Trashed products that may be deleted for good. Ones that were ever ordered
+     * stay in Trash: order history still shows them.
      */
+    public function scopePurgeable($query)
+    {
+        return $query->onlyTrashed()->whereDoesntHave('orderItems');
+    }
+
+    /** Permanently removes products that have been in Trash long enough. */
     public static function purgeTrash(): int
     {
         $purged = 0;
-        static::onlyTrashed()->where('deleted_at', '<=', now()->subDays(self::TRASH_DAYS))->whereDoesntHave('orderItems')
+        static::purgeable()->where('deleted_at', '<=', now()->subDays(self::TRASH_DAYS))
             ->eachById(function (Product $product) use (&$purged) {
                 $product->forceDelete();
                 $purged++;

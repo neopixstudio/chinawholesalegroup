@@ -215,6 +215,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('products/{product}/retry-images', [ProductImportController::class, 'retryImages'])->name('products.retry-images');
         Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate');
         Route::post('products/{id}/restore', [ProductController::class, 'restore'])->whereNumber('id')->name('products.restore');
+        Route::post('products/clear-trash', [ProductController::class, 'clearTrash'])->name('products.clear-trash');
         Route::post('products/bulk', [ProductController::class, 'bulk'])->name('products.bulk');
         Route::resource('products', ProductController::class);
 
