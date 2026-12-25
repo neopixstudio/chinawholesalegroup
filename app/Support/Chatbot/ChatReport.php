@@ -18,7 +18,7 @@ class ChatReport
 
     public readonly CarbonImmutable $to;
 
-    /** @param array{from?: string, to?: string, status?: string, language?: string, search?: string} $filters validated */
+    /** @param array{from?: string, to?: string, status?: string, language?: string, search?: string, shop?: string} $filters validated */
     public function __construct(private readonly array $filters)
     {
         $zone = config('app.shop_timezone');
@@ -39,6 +39,7 @@ class ChatReport
 
         return ChatbotMessage::query()
             ->whereBetween('created_at', [$this->from->utc(), $this->to->utc()])
+            ->when($this->filters['shop'] ?? null, fn ($q, $shop) => $q->where('shop', $shop))
             ->when($this->filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($this->filters['language'] ?? null, fn ($q, $language) => $language === 'other' ? $q->whereNull('language') : $q->where('language', $language))
             ->when($words !== '', fn ($q) => $q->where(fn ($q) => $q->where('question', 'like', "%{$words}%")->orWhere('answer', 'like', "%{$words}%")));
@@ -50,13 +51,14 @@ class ChatReport
         $page = $this->messages()->toBase()->select('conversation_id', DB::raw('MAX(id) as last_id'))
             ->groupBy('conversation_id')->orderByDesc('last_id')->paginate($perPage)->withQueryString();
         $messages = ChatbotMessage::whereIn('conversation_id', $page->pluck('conversation_id'))->orderBy('id')
-            ->get(['id', 'conversation_id', 'question', 'status', 'language', 'page', 'created_at'])->groupBy('conversation_id');
+            ->get(['id', 'conversation_id', 'shop', 'question', 'status', 'language', 'page', 'created_at'])->groupBy('conversation_id');
 
         return $page->through(function ($row) use ($messages) {
             $all = $messages[$row->conversation_id];
 
             return [
                 'id' => $row->conversation_id,
+                'shop' => $all->first()->shop,
                 'question' => $all->first()->question,
                 'count' => $all->count(),
                 'language' => $all->pluck('language')->filter()->first(),

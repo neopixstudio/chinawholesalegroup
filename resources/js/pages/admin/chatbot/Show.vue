@@ -8,6 +8,7 @@ export default {
   components: { ArrowLeft, Head, Link, Trash2 },
   props: {
     conversation: { type: String, required: true },
+    shop: { type: String, required: true },
     statuses: { type: Object, required: true },
     messages: { type: Array, required: true },
   },
@@ -32,6 +33,7 @@ export default {
       <div>
         <Link href="/admin/chatbot" class="inline-flex items-center gap-1.5 text-sm text-teal-700 hover:underline"><ArrowLeft :size="15" /> All conversations</Link>
         <h1 class="text-2xl font-bold text-gray-800 mt-1">Conversation of {{ date(messages[0].created_at) }}</h1>
+        <p class="text-sm text-gray-500 mt-1">{{ shop }}</p>
       </div>
       <button type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-50 text-red-600 text-sm font-semibold hover:bg-red-100" @click="remove"><Trash2 :size="15" /> Delete</button>
     </div>

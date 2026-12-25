@@ -29,8 +29,9 @@ class ChatbotConversationController extends Controller
             'filtered' => $filters !== [],
             'statuses' => ChatbotMessage::STATUSES,
             'languages' => VisitorLanguage::LANGUAGES,
-            'enabled' => ChatbotGate::enabled(),
-            'today' => ['count' => ChatbotGate::todayCount(), 'limit' => ChatbotSettings::dailyLimit()],
+            'shops' => ChatbotMessage::SHOPS,
+            'enabled' => ChatbotGate::enabled() || ChatbotGate::retailEnabled(),
+            'today' => ['count' => ChatbotGate::todayCount(), 'limit' => ChatbotSettings::dailyLimit(), 'retail' => ChatbotGate::retailEnabled() ? ChatbotGate::retailTodayCount() : null],
             'conversations' => $report->conversations(),
             'totals' => $report->totals(),
             'timeline' => $report->timeline(),
@@ -46,6 +47,7 @@ class ChatbotConversationController extends Controller
 
         return Inertia::render('admin/chatbot/Show', [
             'conversation' => $conversation,
+            'shop' => ChatbotMessage::SHOPS[$messages->first()->shop] ?? $messages->first()->shop,
             'statuses' => ChatbotMessage::STATUSES,
             'messages' => $messages->map->only(['id', 'question', 'has_image', 'answer', 'status', 'page', 'model', 'tools',
                 'input_tokens', 'output_tokens', 'duration_ms', 'error', 'created_at']),
@@ -66,11 +68,11 @@ class ChatbotConversationController extends Controller
     {
         $report = new ChatReport($this->filters($request));
         $rows = (function () use ($report) {
-            yield ['Time', 'Conversation', 'Question', 'Image', 'Answer', 'Status', 'Language', 'Page', 'Model', 'Looked up',
+            yield ['Time', 'Shop', 'Conversation', 'Question', 'Image', 'Answer', 'Status', 'Language', 'Page', 'Model', 'Looked up',
                 'Input tokens', 'Output tokens', 'Duration (ms)', 'Error'];
             foreach ($report->messages()->lazyById(500) as $m) {
                 yield [
-                    $m->created_at?->timezone(config('app.shop_timezone'))->format('Y-m-d H:i:s'), $m->conversation_id, $m->question, $m->has_image ? 'yes' : 'no',
+                    $m->created_at?->timezone(config('app.shop_timezone'))->format('Y-m-d H:i:s'), $m->shop, $m->conversation_id, $m->question, $m->has_image ? 'yes' : 'no',
                     $m->answer, $m->status, $m->language, $m->page, $m->model, collect($m->tools)->pluck('name')->implode(', '),
                     $m->input_tokens, $m->output_tokens, $m->duration_ms, $m->error,
                 ];
@@ -89,6 +91,7 @@ class ChatbotConversationController extends Controller
     {
         $rules = [
             'from' => ['date_format:Y-m-d'], 'to' => ['date_format:Y-m-d'],
+            'shop' => ['in:'.implode(',', array_keys(ChatbotMessage::SHOPS))],
             'status' => ['in:'.implode(',', array_keys(ChatbotMessage::STATUSES))],
             'language' => ['in:other,'.implode(',', VisitorLanguage::LANGUAGES)],
             'search' => ['string', 'max:200'],

@@ -32,6 +32,9 @@ class ChatbotMessage extends Model
         self::PENDING => 'Not finished',
     ];
 
+    /** Whose chat it was. The retail shop app (chinashoppingretail) writes its own messages to this table. */
+    public const SHOPS = ['wholesale' => 'Wholesale shop', 'retail' => 'Retail shop'];
+
     protected $guarded = ['id'];
 
     protected $casts = [

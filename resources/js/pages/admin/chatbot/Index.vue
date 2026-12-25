@@ -12,6 +12,7 @@ export default {
     filtered: Boolean,
     statuses: { type: Object, required: true },
     languages: { type: Array, required: true },
+    shops: { type: Object, required: true },
     enabled: Boolean,
     today: { type: Object, required: true },
     conversations: { type: Object, required: true },
@@ -40,7 +41,7 @@ export default {
           value: this.number(t.input_tokens + t.output_tokens),
           note: `${this.number(t.input_tokens)} in · ${this.number(t.output_tokens)} out`,
         },
-        { label: 'Messages today', value: `${this.number(this.today.count)} / ${this.number(this.today.limit)}`, note: 'Whole site, all filters off' },
+        { label: 'Messages today', value: `${this.number(this.today.count)} / ${this.number(this.today.limit)}`, note: this.today.retail === null ? 'Whole site, all filters off' : `Wholesale shop · ${this.number(this.today.retail)} on the retail shop` },
       ];
     },
     exportUrl() {
@@ -60,7 +61,7 @@ export default {
   },
   methods: {
     formFrom(filters) {
-      return { from: '', to: '', status: '', language: '', search: '', ...filters };
+      return { from: '', to: '', shop: '', status: '', language: '', search: '', ...filters };
     },
     clean(filters) {
       return Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
@@ -100,7 +101,7 @@ export default {
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold text-gray-800">Chat assistant</h1>
-        <p class="text-gray-500 text-sm mt-1">What visitors asked the assistant on the website, and what it answered.</p>
+        <p class="text-gray-500 text-sm mt-1">What visitors asked the assistant on the websites, and what it answered.</p>
       </div>
       <Link href="/admin/chatbot-settings" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50">
         <Settings2 :size="16" /> Settings
@@ -114,14 +115,20 @@ export default {
     <form class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex flex-wrap items-end gap-3 text-sm" @submit.prevent="apply">
       <label class="text-xs font-semibold text-gray-600">From<input v-model="form.from" type="date" class="mt-1 block h-9 rounded-lg border border-gray-200 px-3 text-sm font-normal" /></label>
       <label class="text-xs font-semibold text-gray-600">To<input v-model="form.to" type="date" class="mt-1 block h-9 rounded-lg border border-gray-200 px-3 text-sm font-normal" /></label>
+      <label class="text-xs font-semibold text-gray-600">Shop
+        <select v-model="form.shop" class="mt-1 block h-9 rounded-lg border border-gray-200 bg-white px-3 py-0 text-sm font-normal text-gray-800">
+          <option value="">Both</option>
+          <option v-for="(label, value) in shops" :key="value" :value="value">{{ label }}</option>
+        </select>
+      </label>
       <label class="text-xs font-semibold text-gray-600">Status
-        <select v-model="form.status" class="mt-1 block h-9 rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal">
+        <select v-model="form.status" class="mt-1 block h-9 rounded-lg border border-gray-200 bg-white px-3 py-0 text-sm font-normal text-gray-800">
           <option value="">All</option>
           <option v-for="(label, value) in statuses" :key="value" :value="value">{{ label }}</option>
         </select>
       </label>
       <label class="text-xs font-semibold text-gray-600">Language
-        <select v-model="form.language" class="mt-1 block h-9 rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal">
+        <select v-model="form.language" class="mt-1 block h-9 rounded-lg border border-gray-200 bg-white px-3 py-0 text-sm font-normal text-gray-800">
           <option value="">All</option>
           <option v-for="language in languages" :key="language" :value="language">{{ language }}</option>
           <option value="other">Other / unclear</option>
@@ -165,12 +172,13 @@ export default {
         <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-50 text-red-600 font-semibold hover:bg-red-100" @click="remove"><Trash2 :size="14" /> Delete</button>
       </div>
       <div class="overflow-x-auto">
-        <table class="w-full text-sm">
+        <table class="w-full text-sm text-gray-700">
           <thead class="bg-gray-50 text-left text-xs text-gray-500">
             <tr>
               <th class="px-4 py-3 w-8"><input type="checkbox" :checked="allPicked" aria-label="Select all" @change="pickAll" /></th>
               <th class="px-4 py-3">Last message</th>
               <th class="px-4 py-3">First question</th>
+              <th class="px-4 py-3">Shop</th>
               <th class="px-4 py-3">Questions</th>
               <th class="px-4 py-3">Language</th>
               <th class="px-4 py-3">Page</th>
@@ -182,6 +190,7 @@ export default {
               <td class="px-4 py-3"><input v-model="picked" type="checkbox" :value="c.id" aria-label="Select" /></td>
               <td class="px-4 py-3 whitespace-nowrap text-gray-500">{{ date(c.last_at) }}</td>
               <td class="px-4 py-3 min-w-60 max-w-md"><Link :href="`/admin/chatbot/${c.id}`" class="font-medium text-teal-700 hover:underline line-clamp-2 break-words">{{ c.question ?? 'Photo without text' }}</Link></td>
+              <td class="px-4 py-3 whitespace-nowrap">{{ shops[c.shop] ?? c.shop }}</td>
               <td class="px-4 py-3 tabular-nums">{{ c.count }}</td>
               <td class="px-4 py-3">{{ c.language ?? '–' }}</td>
               <td class="px-4 py-3 max-w-52 truncate text-gray-500" :title="c.page">{{ c.page ?? '–' }}</td>
@@ -191,7 +200,7 @@ export default {
               </td>
             </tr>
             <tr v-if="!conversations.data.length">
-              <td colspan="7" class="px-4 py-12 text-center text-gray-500">{{ filtered ? 'No conversations match these filters.' : 'No conversations in the last 30 days.' }}</td>
+              <td colspan="8" class="px-4 py-12 text-center text-gray-500">{{ filtered ? 'No conversations match these filters.' : 'No conversations in the last 30 days.' }}</td>
             </tr>
           </tbody>
         </table>

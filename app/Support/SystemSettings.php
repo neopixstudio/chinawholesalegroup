@@ -31,6 +31,9 @@ class SystemSettings
         'chatbot_daily_limit', 'chatbot_per_ip_messages', 'chatbot_per_ip_minutes', 'chatbot_per_ip_daily',
         'chatbot_assistant_name', 'chatbot_greeting', 'chatbot_suggestions', 'chatbot_accent_color', 'chatbot_allow_images',
         'chatbot_extra_info', 'chatbot_custom_css',
+        // The same assistant on the retail shop app, which reads these itself
+        'chatbot_retail_enabled', 'chatbot_retail_assistant_name', 'chatbot_retail_accent_color', 'chatbot_retail_greeting',
+        'chatbot_retail_suggestions', 'chatbot_retail_extra_info', 'chatbot_retail_custom_css',
     ];
 
     /** Stored encrypted and never sent back to the browser. */

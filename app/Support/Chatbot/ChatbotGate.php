@@ -2,6 +2,7 @@
 
 namespace App\Support\Chatbot;
 
+use App\Models\ChatbotMessage;
 use App\Support\SystemSettings;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -16,6 +17,19 @@ class ChatbotGate
     public static function enabled(): bool
     {
         return SystemSettings::enabled('chatbot_enabled') && ChatbotSettings::apiKey() !== null;
+    }
+
+    /** The retail shop app's own switch; it uses the same key */
+    public static function retailEnabled(): bool
+    {
+        return SystemSettings::enabled('chatbot_retail_enabled') && ChatbotSettings::apiKey() !== null;
+    }
+
+    /** Messages the retail shop app answered today. It keeps its own count, so this one comes from the saved messages. */
+    public static function retailTodayCount(): int
+    {
+        return ChatbotMessage::where('shop', 'retail')->where('created_at', '>=', now(config('app.shop_timezone'))->startOfDay()->utc())
+            ->whereNotIn('status', [ChatbotMessage::FAILED, ChatbotMessage::DAILY_LIMIT])->count();
     }
 
     public static function todayCount(): int

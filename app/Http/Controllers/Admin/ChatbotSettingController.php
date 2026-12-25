@@ -28,6 +28,7 @@ class ChatbotSettingController extends SettingsPageController
 
         return $saved + [
             'chatbot_enabled' => '0',
+            'chatbot_retail_enabled' => '0',
             'chatbot_allow_images' => '1',
             'chatbot_daily_limit' => (string) config('chatbot.daily_limit'),
             'chatbot_per_ip_messages' => (string) config('chatbot.per_ip.messages'),
@@ -64,8 +65,18 @@ class ChatbotSettingController extends SettingsPageController
                 ['chatbot_suggestions', 'Suggested questions (one per line, at most 4)', 'textarea', ['nullable', 'string', 'max:1000'], "Blank:\n".implode("\n", config('chatbot.suggestions'))],
                 ['chatbot_custom_css', 'Custom CSS', 'textarea', ['nullable', 'string', 'max:20000'], 'Added after the chat\'s own styles, e.g. .shop-chat__header { background: #222; }'],
             ],
+            'Retail shop' => [
+                ['chatbot_retail_enabled', 'Show the chat assistant on the retail shop', 'boolean', ['boolean'],
+                    'Same key, models, limits and photo setting as here; it only offers retail products. The retail site\'s .env needs this site\'s APP_KEY in APP_PREVIOUS_KEYS to read the key.'],
+                ['chatbot_retail_assistant_name', 'Assistant name', 'text', ['nullable', 'string', 'max:40'], 'Blank: Shopping assistant'],
+                ['chatbot_retail_accent_color', 'Chat colour', 'text', ['nullable', 'regex:/^#([0-9a-f]{3}|[0-9a-f]{6})$/i'], 'Such as #1155d4. Blank: the retail shop\'s blue'],
+                ['chatbot_retail_greeting', 'Welcome message', 'textarea', ['nullable', 'string', 'max:500'], 'Blank: the usual welcome, in English and Bangla'],
+                ['chatbot_retail_suggestions', 'Suggested questions (one per line, at most 4)', 'textarea', ['nullable', 'string', 'max:1000'], 'Blank: three usual questions'],
+                ['chatbot_retail_extra_info', 'More the assistant should know', 'textarea', ['nullable', 'string', 'max:5000'], 'Only for the retail shop, e.g. pick-up times.'],
+                ['chatbot_retail_custom_css', 'Custom CSS', 'textarea', ['nullable', 'string', 'max:20000'], 'Added after the chat\'s own styles on the retail shop.'],
+            ],
             'Limits' => [
-                $count('Messages per day, whole site', 'chatbot_daily_limit', 'When reached, the chat says it is busy until midnight.'),
+                $count('Messages per day, whole site', 'chatbot_daily_limit', 'The retail shop has the same limit and its own count. When reached, the chat says it is busy until midnight.'),
                 $count('Messages per visitor in a short time', 'chatbot_per_ip_messages', 'Within the minutes in the next field.'),
                 $count('…within this many minutes', 'chatbot_per_ip_minutes', ''),
                 $count('Messages per visitor per day', 'chatbot_per_ip_daily', 'Visitors on one mobile network can share an address.'),
@@ -86,7 +97,7 @@ class ChatbotSettingController extends SettingsPageController
     protected function check(array $validated): void
     {
         $removed = request()->boolean('chatbot_gemini_api_key_remove');
-        if (($validated['chatbot_enabled'] ?? false) && blank($validated['chatbot_gemini_api_key'] ?? null) && ($removed || ChatbotSettings::apiKey() === null)) {
+        if ((($validated['chatbot_enabled'] ?? false) || ($validated['chatbot_retail_enabled'] ?? false)) && blank($validated['chatbot_gemini_api_key'] ?? null) && ($removed || ChatbotSettings::apiKey() === null)) {
             throw ValidationException::withMessages(['chatbot_gemini_api_key' => 'Enter a Google Gemini API key before switching the chat assistant on.']);
         }
     }
