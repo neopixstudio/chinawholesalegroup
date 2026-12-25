@@ -16,9 +16,9 @@
     $startEmailMode = $methods['password'] && ($oldChannel !== 'email' || ! $methods['emailCode']) ? 'password' : 'code';
     $startStep = $oldChannel && $errors->has('otp') ? 2 : 1;
 
-    $input = 'w-full h-11 px-3.5 rounded-lg border border-gray-300 bg-white text-sm text-gray-900 placeholder:text-gray-400 transition focus:outline-none focus:border-teal-600 focus:ring-4 focus:ring-teal-600/10';
-    $button = 'w-full h-11 inline-flex items-center justify-center rounded-lg bg-teal-700 text-sm font-semibold text-white transition hover:bg-teal-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/25 disabled:opacity-50';
-    $label = 'block mb-1.5 text-sm font-medium text-gray-700';
+    $input = 'w-full px-4 py-3 rounded-lg border border-gray-200 bg-white text-sm text-gray-900 placeholder:text-gray-400 transition focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600';
+    $button = 'w-full py-3 inline-flex items-center justify-center rounded-lg bg-teal-700 font-medium text-white shadow-sm transition hover:bg-teal-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/25 disabled:opacity-50';
+    $label = 'block mb-2 text-xs font-bold text-gray-800';
     $link = 'text-sm font-medium text-teal-700 hover:text-teal-800';
     $error = 'mt-1 text-xs font-medium text-red-600';
 @endphp
@@ -34,15 +34,16 @@
             'errors' => collect($errors->getMessages())->map(fn ($messages) => $messages[0]),
         ]))"
     >
-        <div class="mb-6 flex items-center justify-between">
-            <h1 class="text-xl font-semibold tracking-tight text-gray-900">
-                <span x-show="step === 1" @if ($startStep !== 1) x-cloak @endif>Sign in</span>
+        <div class="mb-1 flex items-center justify-between">
+            <h1 class="text-2xl font-black text-gray-900">
+                <span x-show="step === 1" @if ($startStep !== 1) x-cloak @endif>Login</span>
                 <span x-show="step === 2" @if ($startStep !== 2) x-cloak @endif>Enter your code</span>
             </h1>
             <button type="button" x-show="step === 2" @if ($startStep !== 2) x-cloak @endif @click="goBack()" class="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-900">
                 <x-shop.icon name="ArrowLeft" :size="16" /> Back
             </button>
         </div>
+        <p x-show="step === 1" @if ($startStep !== 1) x-cloak @endif class="mb-6 text-sm font-medium text-gray-700">Sign in to your account</p>
 
         @if ($status)
             <div class="mb-5 rounded-lg bg-teal-50 px-3.5 py-2.5 text-sm text-teal-800">{{ $status }}</div>
@@ -91,7 +92,7 @@
             @if ($methods['phone'])
                 <form x-show="tab === 'phone'" @if ($startTab !== 'phone') x-cloak @endif @submit.prevent="sendOtp('phone')" class="space-y-4">
                     <div>
-                        <label for="login-phone" class="{{ $label }}">Mobile number</label>
+                        <label for="login-phone" class="{{ $label }}"><span class="text-red-500">*</span> Mobile number</label>
                         <div class="relative">
                             <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm text-gray-500">+88</span>
                             <input id="login-phone" type="tel" x-model="phone" inputmode="tel" autocomplete="tel-national" class="{{ $input }} pl-12" placeholder="01XXXXXXXXX" required />
@@ -108,17 +109,21 @@
                     @csrf
                     <input type="hidden" name="remember" value="1">
                     <div>
-                        <label for="login-email" class="{{ $label }}">Email</label>
-                        <input id="login-email" name="email" type="email" x-model="email" autocomplete="email" class="{{ $input }}" placeholder="you@example.com" required />
+                        <label for="login-email" class="{{ $label }}"><span class="text-red-500">*</span> Email</label>
+                        <div class="relative">
+                            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-500"><x-shop.icon name="User" :size="16" /></span>
+                            <input id="login-email" name="email" type="email" x-model="email" autocomplete="email" class="{{ $input }} pl-10" placeholder="you@example.com" required />
+                        </div>
                         <p x-show="errors.email" x-text="errors.email" class="{{ $error }}" @unless ($errors->has('email')) x-cloak @endunless>{{ $errors->first('email') }}</p>
                     </div>
                     <div>
-                        <div class="mb-1.5 flex items-center justify-between">
-                            <label for="login-password" class="text-sm font-medium text-gray-700">Password</label>
-                            <a href="{{ route('password.request') }}" class="{{ $link }}">Forgot password?</a>
+                        <div class="mb-2 flex items-center justify-between">
+                            <label for="login-password" class="text-xs font-bold text-gray-800"><span class="text-red-500">*</span> Password</label>
+                            <a href="{{ route('password.request') }}" class="text-xs font-medium text-teal-700 hover:text-teal-800">Forgot password?</a>
                         </div>
                         <div class="relative" x-data="{ show: false }">
-                            <input id="login-password" name="password" :type="show ? 'text' : 'password'" autocomplete="current-password" class="{{ $input }} pr-14" required />
+                            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-500"><x-shop.icon name="Lock" :size="16" /></span>
+                            <input id="login-password" name="password" :type="show ? 'text' : 'password'" autocomplete="current-password" class="{{ $input }} pl-10 pr-14" required />
                             <button type="button" @click="show = !show" class="absolute inset-y-0 right-0 px-3.5 text-xs font-medium text-gray-500 hover:text-gray-800" x-text="show ? 'Hide' : 'Show'">Show</button>
                         </div>
                         @error('password') <p class="{{ $error }}">{{ $message }}</p> @enderror
@@ -134,8 +139,11 @@
             @if ($methods['emailCode'])
                 <form x-show="tab === 'email' && emailMode === 'code'" @if (! ($startTab === 'email' && $startEmailMode === 'code')) x-cloak @endif @submit.prevent="sendOtp('email')" class="space-y-4">
                     <div>
-                        <label for="login-email-code" class="{{ $label }}">Email</label>
-                        <input id="login-email-code" type="email" x-model="email" autocomplete="email" class="{{ $input }}" placeholder="you@example.com" required />
+                        <label for="login-email-code" class="{{ $label }}"><span class="text-red-500">*</span> Email</label>
+                        <div class="relative">
+                            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-gray-500"><x-shop.icon name="User" :size="16" /></span>
+                            <input id="login-email-code" type="email" x-model="email" autocomplete="email" class="{{ $input }} pl-10" placeholder="you@example.com" required />
+                        </div>
                         <p x-show="errors.email" x-text="errors.email" class="{{ $error }}" x-cloak></p>
                     </div>
                     <button :disabled="processing" type="submit" class="{{ $button }}"><span x-text="processing ? 'Sending…' : 'Send code'">Send code</span></button>
