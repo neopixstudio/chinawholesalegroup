@@ -53,8 +53,24 @@ jobs:
 
       # Production dependencies only. Scripts are skipped because the
       # post-update hook calls laravel/boost, a dev-only package.
+      # GitHub sometimes rate-limits downloads (HTTP 429), so wait and try
+      # again; packages already downloaded come from the cache.
       - name: Install PHP dependencies
-        run: composer install --no-dev --no-scripts --no-interaction --prefer-dist --optimize-autoloader --no-progress
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: |
+          export COMPOSER_CACHE_DIR="$HOME/.composer/cache"
+          for delay in 30 60 120 0; do
+            if composer install --no-dev --no-scripts --no-interaction --prefer-dist --optimize-autoloader --no-progress; then
+              exit 0
+            fi
+            if [ "$delay" -gt 0 ]; then
+              echo "::warning::composer install failed; trying again in ${delay}s"
+              sleep "$delay"
+            fi
+          done
+          echo "::error::composer install failed 4 times"
+          exit 1
 
       # A throwaway .env so artisan can boot during the build (the Wayfinder
       # Vite plugin runs `php artisan wayfinder:generate`). It only lives on
